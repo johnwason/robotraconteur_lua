@@ -18,10 +18,7 @@ pushes.
 | M0.4 Trivial module, error guard | done | `tests/m0`; numbers under Measurements |
 | M0.5 Sanitizer builds and teardown stress | in progress | Scripts written; first ASan run OOM-killed the compiler at 5 jobs on an 8 GB host; jobs now capped by memory |
 | M0.6 GitHub Actions CI | in progress | `ci.yml` written; YAML parses; not run until the human pushes |
-| M1.1 Matrix userdata | not started | |
-| M1.2 Linear algebra | not started | |
-| M1.3 Spatial | not started | |
-| M1.4 In-place forms | not started | |
+| M1 Numerics | removed | Dropped from scope 2026-11-11; see "Decisions and plan changes" |
 | M2.1 Dispatch queue, `rr.step` | not started | |
 | M2.2 `host_sim` harness | not started | |
 | M2.3 `rr.array`, marshalling | not started | |
@@ -38,7 +35,7 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
 ## Next
 
 Finish M0.5 (run `scripts/verify-sanitizers.sh`, fix or explain reports). Then M0.6 once CI has run
-on `dev`, and confirm M0 acceptance from a clean clone. Then M1.1.
+on `dev`, and confirm M0 acceptance from a clean clone. Then M2.1.
 
 ## In progress
 
@@ -51,6 +48,12 @@ None.
 ## Decisions and plan changes
 
 Record the date, the evidence, and what changed.
+
+- 2026-11-11: Numerics and Eigen dropped from scope at the project owner's direction ("a mistake to
+  include eigen in the instructions"). Removed Goal 3, D11, the Eigen hard rule, milestone M1, the
+  Eigen pin and `libeigen3-dev`; D12 keeps only its Tesseract half; M2.3 no longer shares a
+  representation with `lua_eigen`. `rr.array` is the only array type. Code written for M1.1–M1.3
+  this session was reverted in `eb084db` (history kept). Decision and milestone numbers are unchanged.
 
 - 2026-11-11: Added `libgtest-dev` to the container. Evidence: RR core's `test/` tree, which holds
   the C++ test server, fails to configure without it (`GTest::Main` target not found from
@@ -105,7 +108,8 @@ The first `%exception` handler called `lua_error` inside SWIG's argument block a
 `std::string` temporary: 12 → 213 MB on Lua 5.4. It now pushes the message and uses `SWIG_fail`, so
 SWIG closes the block before `lua_error`. This also shows the memory test can fail.
 
-From the original feasibility study, on x86_64 Ubuntu with Eigen 3.4 and stripped `-O2` builds:
+From the original feasibility study, on x86_64 Ubuntu with Eigen 3.4 and stripped `-O2` builds
+(the Eigen figures are historical; numerics were later dropped from scope):
 
 - Lua 5.4 shared library: 265 KB.
 - Eigen kernels with no Lua wrappers: 39 KB for basic and spatial operations, 264 KB for
@@ -147,7 +151,7 @@ Maintenance as of 2026-11-08: `sol2` last commit March 2025; `LuaBridge3` last c
   target must set it, or edits to `rrlua_common.i` silently do not regenerate wrappers.
 - Headers that SWIG-generated code includes must use `rrlua/lua_api.hpp`, not `rrlua/lua.hpp`:
   SWIG's runtime defines its own 5.1 compat macros, which clash with compat-5.3's.
-- Sanitizer builds need about 2.5 GB per compile job; `sanitizer-steps.sh` caps jobs by memory.
+- Sanitizer builds need about 3 GB per compile job; `sanitizer-steps.sh` caps jobs by memory.
 
 ## Ideas
 
@@ -160,6 +164,13 @@ Out of scope for now. Do not act on these without a plan change.
 ## Session log
 
 Newest first. Each entry: date, machine-independent summary, what was verified and how.
+
+- 2026-11-11: M0.1–M0.4 done; M0.5 and M0.6 written. Verified with `scripts/bootstrap.sh` then
+  `scripts/verify.sh` in the container on x86_64 (both runtimes, 3 tests each, all passing). The M0.4
+  memory test failed against the first `%exception` handler (a real leak) and passed after the fix.
+  numerics (M1.1–M1.3) were written, then reverted when the project owner dropped them from scope;
+  `verify.sh` was rerun after the removal and passes. An empty stray file `oom`, committed by
+  mistake in `b04fec6`, was removed.
 
 - 2026-11-11: Plan updated to add the TypeScript, TypeScript Node and Racket implementations and local
   `~/RobotRaconteur` checkouts as references. Pinned commits are the heads of each repository's default

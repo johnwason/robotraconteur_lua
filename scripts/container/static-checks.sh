@@ -5,7 +5,7 @@ cd /work
 status=0
 
 src_dirs=()
-for d in lua_eigen rr_lua_core module tests tesseract_lua; do
+for d in rr_lua_core module tests tesseract_lua; do
   [ -d "$d" ] && src_dirs+=("$d")
 done
 

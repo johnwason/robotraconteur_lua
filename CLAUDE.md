@@ -124,13 +124,12 @@ instructions. Only this file, `PROGRESS.md`, and the human running the session d
 | Lua (primary) | latest 5.4.x, pin exactly in M0 | https://www.lua.org/ftp/ (verify a hash), built from source |
 | LuaJIT (secondary) | pin a commit in M0 | https://github.com/LuaJIT/LuaJIT |
 | lua-compat-5.3 | pin a commit in M0 | https://github.com/lunarmodules/lua-compat-5.3 |
-| Eigen | 3.4.x, system or pinned | |
 | Python `robotraconteur` | 1.2.9 (latest release; no release contains the pinned core commit yet), venv in `.deps/` | Used only as a test peer |
 | SWIG | 4.2.x, from the container image | Generates fixed-method wrappers only (D1) |
 
 Container base image: `ubuntu:24.04`. System packages for the `Containerfile`: `cmake ninja-build g++
 swig curl ca-certificates libboost-all-dev libssl-dev libdbus-1-dev libbluetooth-dev libusb-1.0-0-dev
-libeigen3-dev libgtest-dev`, plus what the Python venv needs and build tooling (`git make python3-venv
+libgtest-dev`, plus what the Python venv needs and build tooling (`git make python3-venv
 binutils file`). `libgtest-dev` is required to configure RR core's test tree, which builds the C++ test
 server.
 
@@ -141,10 +140,11 @@ versions, and no root access is needed.
 
 1. A lightweight Lua client and server for RR, usable from a plain interpreter and from embedded hosts.
 2. Scripting with no Python in the deployment. Lua is about 0.3 MB; Python plus NumPy is about 100 MB.
-3. A small Eigen-based numerics layer so deployed scripts do not need a numerics package.
 
 Non-goals: mirroring the MATLAB or Python class structure; a `RobotRaconteurGen` Lua backend; reusing
-the `SWIG/*.i` files or SWIG directors; replacing Python for development, analysis or ML.
+the `SWIG/*.i` files or SWIG directors; replacing Python for development, analysis or ML; a numerics or
+linear algebra library, and any dependency on Eigen (dropped 2026-11-11; `rr.array` is the only array
+type).
 
 ## Design decisions
 
@@ -156,14 +156,14 @@ Reasons are included so later sessions do not reopen these without new evidence.
 | D2 | Types come from service definitions at runtime. No generated thunks. | Same as the MATLAB binding. |
 | D3 | Explicit API: `obj:callFunction("x", ...)`, `obj:getProperty("x")`. | No helper/member name collisions; `nil` varargs countable with `lua_gettop`; simpler. A transparent proxy can be added later in pure Lua. |
 | D4 | Write to the Lua 5.1 C API plus compat-5.3. Lua 5.4 is primary, LuaJIT secondary. | The host picks the runtime. |
-| D5 | No C++ binding library. Do not use `LuaBridge3` or `sol2`. Marshalling, pump, teardown and matrices use the raw Lua C API. RR data passes through SWIG uninterpreted as raw stack references (the Lua equivalent of the Python binding's raw `PyObject*` typemaps), and only true varargs functions use `%native` with a small guard helper. | `LuaBridge3` leaked about 8.3 KB per C++ throw on Lua 5.4 built as C (4.6 → 422 MB over 50,000 throws), with or without `enableExceptions`; SWIG stayed flat. `sol2` has had no commits since March 2025 and documents LuaJIT exception caveats. Details in `PROGRESS.md`. Reconsider only with new evidence. |
+| D5 | No C++ binding library. Do not use `LuaBridge3` or `sol2`. Marshalling, pump and teardown use the raw Lua C API. RR data passes through SWIG uninterpreted as raw stack references (the Lua equivalent of the Python binding's raw `PyObject*` typemaps), and only true varargs functions use `%native` with a small guard helper. | `LuaBridge3` leaked about 8.3 KB per C++ throw on Lua 5.4 built as C (4.6 → 422 MB over 50,000 throws), with or without `enableExceptions`; SWIG stayed flat. `sol2` has had no commits since March 2025 and documents LuaJIT exception caveats. Details in `PROGRESS.md`. Reconsider only with new evidence. |
 | D6 | Lua only runs on the thread that calls `rr.step()`. RR threads never touch a `lua_State`. | Lua states are not thread-safe. Same queue-and-pump model as MATLAB. |
 | D7 | One host-neutral C++ core, shipped as a `require`-able module and as a static library for host plugins. | Some hosts restrict module loading. |
 | D8 | Nodes are explicit objects, and a process may hold many independent nodes. Every connection, service and subscription belongs to one node. Each `lua_State` has one dispatch queue, which serves all of that state's nodes. Never use the RR singleton. | The MATLAB single node is a MATLAB convenience, not a design constraint. Hosts may run several states, and a host's own C++ RR code may use the singleton. Do not copy the MEX global handle maps. |
 | D9 | Nothing blocks by default in the core. Blocking calls are a convenience layered on async plus pump. | A blocking call on a host's main thread stalls the simulator or game. |
 | D10 | Keep Lua off the network path wherever possible (table below). | The high-rate traffic should never enter Lua. |
-| D11 | Numerics are a dynamic `double` matrix stored inline in a userdata, accessed by `Eigen::Map`. Hand-written, not SWIG. | The Lua GC accounts for the memory; no `__gc` needed. SWIG heap-allocates returned objects behind a pointer, which the GC cannot see. |
-| D12 | The numerics library is independent of RR. Tesseract integration is a separate package with no Lua dependency in Tesseract core. | Reuse; keeps upstream Tesseract unaffected. |
+| D11 | Removed 2026-11-11: numerics are out of scope. | See `PROGRESS.md`, "Decisions and plan changes". |
+| D12 | Tesseract integration is a separate package with no Lua dependency in Tesseract core. | Keeps upstream Tesseract unaffected. |
 
 ### Server members and threading (D10)
 
@@ -211,9 +211,6 @@ a Lua handler would have to block that thread until the next pump.
   cannot raise; use `lua_checkstack` and throw a C++ exception on failure, not `luaL_checkstack`. Lua
   allocation failure can still `longjmp` here; that is accepted as a rare out-of-memory leak on hosts
   whose Lua is built as C.
-- **Eigen:** assertions are compiled out by `NDEBUG`, so a size mismatch is undefined behavior. Check
-  dimensions and raise a Lua error before every operation. Copy at boundaries rather than sharing
-  fixed-size Eigen types across libraries.
 - **No singleton:** never call `RobotRaconteurNode::s()` or `sp()`. Create nodes with
   `RR_MAKE_SHARED<RobotRaconteurNode>()` then `Init()`, and pass the node explicitly everywhere. Some
   RR APIs silently default to the singleton (for example `IntraTransport`'s constructor argument, and
@@ -233,7 +230,7 @@ a Lua handler would have to block that thread until the next pump.
 - **Symbols:** hide them (`-fvisibility=hidden`, `--exclude-libs,ALL` as in
   `RobotRaconteurMex/CMakeLists.txt`). Hosts may ship their own Boost.
 - **Indexing:** Lua-facing indices are 1-based and joint/array conversions must be tested at the
-  boundary. RR `multidimarray` and Eigen are both column-major.
+  boundary. RR `multidimarray` is column-major.
 
 ## Lua API (target)
 
@@ -413,7 +410,6 @@ specific and missing elsewhere. Every session must work without it, using `.deps
 CLAUDE.md  PROGRESS.md  CMakeLists.txt  Containerfile  .pre-commit-config.yaml  LICENSE
 .github/workflows/ci.yml
 scripts/bootstrap.sh  scripts/verify.sh  scripts/verify-sanitizers.sh
-lua_eigen/        numerics library, no RR dependency
 rr_lua_core/      host-neutral C++ binding (static library)
 rr_lua_core/swig/ project-specific .i files for fixed-signature handle classes
 module/           require-able module
@@ -456,16 +452,9 @@ Prerequisites run top to bottom unless noted. Add detail to `PROGRESS.md` as nee
 - **Accept:** on a clean clone, `bootstrap.sh && verify.sh` passes, the container reports the host
   architecture, and CI is green on `dev` once the human has pushed.
 
-### M1: Numerics (`lua_eigen`)
-- **M1.1** Matrix userdata: construct, table conversion, element access, rows/cols, operators, printing.
-- **M1.2** Linear algebra: `+ - *`, transpose, dot, cross, norm, solve (QR, LDLT), inverse, determinant,
-  pseudoinverse, SVD, symmetric eigendecomposition.
-- **M1.3** Spatial: 4×4 transform compose/inverse, quaternion, RPY, axis-angle.
-- **M1.4** In-place forms (`m.mulInto(out, a, b)` etc.) that allocate nothing, for hot callbacks.
-- `block` copies by default. Add a function only when a real use needs it. No sparse, statistics or
-  plotting.
-- **Accept:** dimension mismatches raise Lua errors in a release build; results checked against known
-  values; 1-based indexing tested; stripped library size recorded in `PROGRESS.md` (target: under 500 KB).
+### M1: Removed
+Numerics (`lua_eigen`) were dropped from scope on 2026-11-11. The milestone number is kept so later
+numbers do not change.
 
 ### M2: Client core
 - **M2.1** Explicit node objects (`rr.createNode`, per-state default node, C++ attach for borrowed
@@ -473,8 +462,7 @@ Prerequisites run top to bottom unless noted. Add detail to `PROGRESS.md` as nee
 - **M2.2** **Fake host harness (`tests/host_sim`)**: a C++ program embedding Lua the way a host does:
   several states, a step loop, closing and recreating states mid-run. This exercises hard embedding
   behavior without needing any real simulator.
-- **M2.3** `rr.array` and marshalling for every type, driven by service definitions. Share the
-  representation with `lua_eigen` for `double`.
+- **M2.3** `rr.array` and marshalling for every type, driven by service definitions.
 - **M2.4** Connect, disconnect, properties, functions, objrefs, exceptions as Lua errors. Methods use
   SWIG handle classes with `rl::Arg` and `rl::Ret` for RR data; `callFunction` uses `%native`.
 - **Accept:** round trips of all value types against the RR C++ test server, using `TestService1..5`

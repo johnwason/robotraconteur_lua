@@ -96,7 +96,7 @@ function(rrlua_add_module target)
   set_target_properties(${target} PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${RRLUA_MODULE_DIR}")
 endfunction()
 
-foreach(subdir lua_eigen rr_lua_core module tests)
+foreach(subdir rr_lua_core module tests)
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${subdir}/CMakeLists.txt")
     add_subdirectory(${subdir})
   endif()

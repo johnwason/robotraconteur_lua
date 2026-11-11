@@ -12,7 +12,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         cmake ninja-build g++ swig curl ca-certificates \
         libboost-all-dev libssl-dev libdbus-1-dev libbluetooth-dev libusb-1.0-0-dev \
-        libeigen3-dev libgtest-dev \
+        libgtest-dev \
         git make python3 python3-venv binutils file \
     && rm -rf /var/lib/apt/lists/*
 
