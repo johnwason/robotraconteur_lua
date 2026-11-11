@@ -469,6 +469,7 @@ int open(lua_State* L)
     lua_newtable(L);
     set_funcs(L, kModule);
     register_linalg(L, 0, lua_gettop(L));
+    register_spatial(L, 0, lua_gettop(L));
     return 1;
 }
 

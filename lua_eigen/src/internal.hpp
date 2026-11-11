@@ -92,6 +92,7 @@ inline void set_funcs_at(lua_State* L, int idx, const luaL_Reg* regs)
 // Register functions defined in other source files: methods into the table at
 // methods_idx, module functions into the table at module_idx (an index of 0 skips it).
 void register_linalg(lua_State* L, int methods_idx, int module_idx);
+void register_spatial(lua_State* L, int methods_idx, int module_idx);
 
 } // namespace detail
 } // namespace le
