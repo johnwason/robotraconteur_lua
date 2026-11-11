@@ -9,7 +9,7 @@ machine, knows where things stand. Confirm what it says against `git log` and `s
 
 | Task | Status | Notes |
 |---|---|---|
-| M0.1 Repo skeleton, license | not started | |
+| M0.1 Repo skeleton, license | done | Apache-2.0 text from RR core with the appendix placeholder; CMake configures once M0.2 provides Lua |
 | M0.2 `bootstrap.sh` | not started | |
 | M0.3 `verify.sh` | not started | |
 | M0.4 Trivial module, error guard | not started | |
