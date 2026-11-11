@@ -24,6 +24,7 @@ set_property(CACHE RRLUA_LUA_FLAVOR PROPERTY STRINGS lua54 luajit)
 set(RRLUA_LUA_INCLUDE_DIR "" CACHE PATH "Directory holding lua.h for the chosen runtime")
 set(RRLUA_LUA_LIBRARY "" CACHE FILEPATH
     "Lua library to link test executables against (modules do not link Lua)")
+set(RRLUA_LUA_INTERPRETER "" CACHE FILEPATH "Interpreter that runs the Lua tests")
 set(RRLUA_COMPAT53_DIR "" CACHE PATH "lua-compat-5.3 source checkout")
 
 option(RRLUA_BUILD_TESTS "Build tests" ON)
@@ -54,7 +55,31 @@ endfunction()
 
 if(RRLUA_BUILD_TESTS)
   enable_testing()
+  if(NOT RRLUA_LUA_INTERPRETER)
+    message(FATAL_ERROR "Set RRLUA_LUA_INTERPRETER to run tests (or RRLUA_BUILD_TESTS=OFF)")
+  endif()
 endif()
+
+# Directory where every require-able module of this build is placed.
+set(RRLUA_MODULE_DIR "${CMAKE_BINARY_DIR}/lua_modules")
+
+# rrlua_add_lua_test(<name> <script> [ARGS ...]): run a Lua script with this build's
+# interpreter, with built modules on package.cpath and tests/lua on package.path.
+function(rrlua_add_lua_test name script)
+  cmake_parse_arguments(T "" "" "ARGS" ${ARGN})
+  add_test(NAME "${RRLUA_LUA_FLAVOR}.${name}"
+           COMMAND "${RRLUA_LUA_INTERPRETER}" "${script}" ${T_ARGS}
+           WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+  set_tests_properties("${RRLUA_LUA_FLAVOR}.${name}" PROPERTIES ENVIRONMENT
+    "LUA_CPATH=${RRLUA_MODULE_DIR}/?.so;LUA_PATH=${PROJECT_SOURCE_DIR}/tests/lua/?.lua;RRLUA_LUA_FLAVOR=${RRLUA_LUA_FLAVOR}")
+endfunction()
+
+# rrlua_add_module(<target> <sources...>): a require-able module in RRLUA_MODULE_DIR.
+function(rrlua_add_module target)
+  add_library(${target} MODULE ${ARGN})
+  rrlua_module_link_options(${target})
+  set_target_properties(${target} PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${RRLUA_MODULE_DIR}")
+endfunction()
 
 foreach(subdir lua_eigen rr_lua_core module tests)
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${subdir}/CMakeLists.txt")

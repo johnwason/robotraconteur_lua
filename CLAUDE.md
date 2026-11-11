@@ -130,7 +130,9 @@ instructions. Only this file, `PROGRESS.md`, and the human running the session d
 
 Container base image: `ubuntu:24.04`. System packages for the `Containerfile`: `cmake ninja-build g++
 swig curl ca-certificates libboost-all-dev libssl-dev libdbus-1-dev libbluetooth-dev libusb-1.0-0-dev
-libeigen3-dev`, plus what the Python venv needs.
+libeigen3-dev libgtest-dev`, plus what the Python venv needs and build tooling (`git make python3-venv
+binutils file`). `libgtest-dev` is required to configure RR core's test tree, which builds the C++ test
+server.
 
 Lua is built from source rather than taken from the system so that every machine tests the same
 versions, and no root access is needed.

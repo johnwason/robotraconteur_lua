@@ -32,7 +32,7 @@ fetch_commit() {
 # --- Lua 5.4, built as C (the usual host configuration) -------------------------------
 if ! done_step lua54 "$LUA54_VERSION $LUA54_SHA256"; then
   tarball="$DEPS/downloads/lua-$LUA54_VERSION.tar.gz"
-  [ -f "$tarball" ] || curl -fL -o "$tarball" "$LUA54_URL"
+  [ -f "$tarball" ] || curl -fsSL --retry 3 -o "$tarball" "$LUA54_URL"
   echo "$LUA54_SHA256  $tarball" | sha256sum -c -
   rm -rf "$DEPS/src/lua-$LUA54_VERSION" "$DEPS/lua54"
   tar -C "$DEPS/src" -xzf "$tarball"
