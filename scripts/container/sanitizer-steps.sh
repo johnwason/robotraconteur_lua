@@ -10,10 +10,10 @@ cd /work
 source scripts/pins.sh
 DEPS=/work/.deps
 JOBS=${JOBS:-$(nproc)}
-# Sanitizer builds of RR core need about 3 GB per compiler process; cap the jobs by
+# Sanitizer builds of RR core need about 2.5 GB per compiler process; cap the jobs by
 # memory so small machines do not OOM-kill the compiler.
 mem_kb=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
-mem_jobs=$(( mem_kb / 3000000 )); [ "$mem_jobs" -ge 1 ] || mem_jobs=1
+mem_jobs=$(( mem_kb / 2600000 )); [ "$mem_jobs" -ge 1 ] || mem_jobs=1
 [ "$JOBS" -le "$mem_jobs" ] || JOBS=$mem_jobs
 echo "== jobs: $JOBS"
 sanitizers=("${@:-asan tsan}")

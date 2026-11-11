@@ -147,7 +147,7 @@ Maintenance as of 2026-11-08: `sol2` last commit March 2025; `LuaBridge3` last c
   target must set it, or edits to `rrlua_common.i` silently do not regenerate wrappers.
 - Headers that SWIG-generated code includes must use `rrlua/lua_api.hpp`, not `rrlua/lua.hpp`:
   SWIG's runtime defines its own 5.1 compat macros, which clash with compat-5.3's.
-- Sanitizer builds need about 3 GB per compile job; `sanitizer-steps.sh` caps jobs by memory.
+- Sanitizer builds need about 2.5 GB per compile job; `sanitizer-steps.sh` caps jobs by memory.
 
 ## Ideas
 
