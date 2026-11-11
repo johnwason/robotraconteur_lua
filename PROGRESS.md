@@ -5,16 +5,19 @@ machine, knows where things stand. Confirm what it says against `git log` and `s
 
 ## Status
 
-**Last verified state:** nothing built yet. The repository contains only the plan.
+**Last verified state (2026-11-11):** `scripts/bootstrap.sh && scripts/verify.sh` pass on x86_64:
+Lua 5.4.9 and LuaJIT 2.1, 3 tests each (M0 pass-through, M0 throw memory, teardown stress).
+M0 acceptance still needs a single-pass bootstrap on a clean clone and green CI after the human
+pushes.
 
 | Task | Status | Notes |
 |---|---|---|
 | M0.1 Repo skeleton, license | done | Apache-2.0 text from RR core with the appendix placeholder; CMake configures once M0.2 provides Lua |
-| M0.2 `bootstrap.sh` | not started | |
-| M0.3 `verify.sh` | not started | |
-| M0.4 Trivial module, error guard | not started | |
-| M0.5 Sanitizer builds and teardown stress | not started | |
-| M0.6 GitHub Actions CI | not started | |
+| M0.2 `bootstrap.sh` | done | All steps ran in the container (in two passes after fixes); stamps make reruns no-ops |
+| M0.3 `verify.sh` | done | `--network none`; static checks (singleton, absolute paths), then both runtimes |
+| M0.4 Trivial module, error guard | done | `tests/m0`; numbers under Measurements |
+| M0.5 Sanitizer builds and teardown stress | in progress | Scripts written; first ASan run OOM-killed the compiler at 5 jobs on an 8 GB host; jobs now capped by memory |
+| M0.6 GitHub Actions CI | in progress | `ci.yml` written; YAML parses; not run until the human pushes |
 | M1.1 Matrix userdata | not started | |
 | M1.2 Linear algebra | not started | |
 | M1.3 Spatial | not started | |
@@ -34,7 +37,8 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
 
 ## Next
 
-M0.1, then continue in order.
+Finish M0.5 (run `scripts/verify-sanitizers.sh`, fix or explain reports). Then M0.6 once CI has run
+on `dev`, and confirm M0 acceptance from a clean clone. Then M1.1.
 
 ## In progress
 
@@ -47,6 +51,15 @@ None.
 ## Decisions and plan changes
 
 Record the date, the evidence, and what changed.
+
+- 2026-11-11: Added `libgtest-dev` to the container. Evidence: RR core's `test/` tree, which holds
+  the C++ test server, fails to configure without it (`GTest::Main` target not found from
+  `test/cmake/macros.cmake`). Also added build tooling to the image: `git make python3-venv binutils
+  file`. `CLAUDE.md` updated. numpy, pulled in by the Python `robotraconteur` wheel, is pinned in
+  `scripts/pins.sh` for reproducibility.
+- 2026-11-11: Pins chosen in M0: Lua 5.4.9 (sha256 `2335b6c5…` from lua.org, checked on download),
+  LuaJIT `v2.1` at `63c8f1a9b479ba5518cf6a170ff7729178bc3cfd`, lua-compat-5.3 at
+  `2d3c70b95bf076816d974664d62070abe7c6e7fc`, numpy 2.5.4. All in `scripts/pins.sh`.
 
 - 2026-11-11: Sessions no longer push. At the project owner's direction, they commit to the local
   `dev` branch to track work, and the owner reviews and pushes. The session protocol, the boundaries,
@@ -81,6 +94,17 @@ Record the date, the evidence, and what changed.
 
 ## Measurements
 
+M0.4, 2026-11-11, x86_64 container, Release (`-O3`): 50,000 C++ throws with a 4 KB string argument.
+
+| Path | Lua 5.4.9 (built as C) | LuaJIT 2.1 |
+|---|---|---|
+| SWIG method (`const std::string&` argument) | 4364 → 4364 KB | 4288 → 4292 KB |
+| `%native` through `rl::guard` | 4364 → 4364 KB | 4292 → 4292 KB |
+
+The first `%exception` handler called `lua_error` inside SWIG's argument block and leaked the
+`std::string` temporary: 12 → 213 MB on Lua 5.4. It now pushes the message and uses `SWIG_fail`, so
+SWIG closes the block before `lua_error`. This also shows the memory test can fail.
+
 From the original feasibility study, on x86_64 Ubuntu with Eigen 3.4 and stripped `-O2` builds:
 
 - Lua 5.4 shared library: 265 KB.
@@ -109,6 +133,21 @@ errors. RSS stayed flat over 50,000 throws (Lua 5.4: 4.3 → 4.6 MB; LuaJIT: 4.5
 call. 54 KB stripped.
 
 Maintenance as of 2026-11-08: `sol2` last commit March 2025; `LuaBridge3` last commit October 2026.
+
+## Notes for later milestones
+
+- Local checkouts found in `~/RobotRaconteur2`: `robotraconteur` at the pinned commit,
+  `robotraconteur_racket` at its pin, `robotraconteur_standards` at `e202c8d7` (branch
+  `docstring-convention`), `robotraconteur-docstring-fields` at `762397ca`. Only read; this session
+  used `.deps/` for builds.
+- Lessons from the Racket generation log: confirm verifiers can fail (mutation checks); the pipes
+  test must not assume ack order; an event fired late can arrive on the next test's connection;
+  Python's `TestMonitorLock` cannot fail as written, so assert the intended behavior instead.
+- UseSWIG does not track `%include`d `.i` files unless `SWIG_USE_SWIG_DEPENDENCIES` is on; every SWIG
+  target must set it, or edits to `rrlua_common.i` silently do not regenerate wrappers.
+- Headers that SWIG-generated code includes must use `rrlua/lua_api.hpp`, not `rrlua/lua.hpp`:
+  SWIG's runtime defines its own 5.1 compat macros, which clash with compat-5.3's.
+- Sanitizer builds need about 2.5 GB per compile job; `sanitizer-steps.sh` caps jobs by memory.
 
 ## Ideas
 
