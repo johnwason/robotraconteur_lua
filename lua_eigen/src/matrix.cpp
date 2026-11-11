@@ -8,7 +8,7 @@
 // computing into them; and Eigen computations make no Lua calls. Eigen can only throw
 // std::bad_alloc, which le_compute() turns into a Lua error after the C++ scope ends.
 
-#include "lua_eigen/matrix.hpp"
+#include "internal.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -21,61 +21,7 @@ namespace le
 {
 namespace
 {
-
-#if LUA_VERSION_NUM >= 502
-inline size_t raw_len(lua_State* L, int idx) { return lua_rawlen(L, idx); }
-#else
-inline size_t raw_len(lua_State* L, int idx) { return lua_objlen(L, idx); }
-#endif
-
-inline int abs_index(lua_State* L, int idx)
-{
-    return (idx > 0 || idx <= LUA_REGISTRYINDEX) ? idx : lua_gettop(L) + idx + 1;
-}
-
-// Run an Eigen computation that makes no Lua calls; turn bad_alloc into a Lua error.
-template <typename F>
-void le_compute(lua_State* L, F&& f)
-{
-    bool oom = false;
-    try
-    {
-        f();
-    }
-    catch (const std::bad_alloc&)
-    {
-        oom = true;
-    }
-    if (oom)
-        luaL_error(L, "lua_eigen: out of memory");
-}
-
-std::int64_t check_dim(lua_State* L, int idx, const char* what)
-{
-    lua_Number n = luaL_checknumber(L, idx);
-    if (!(n >= 0) || n != std::floor(n) || n > static_cast<lua_Number>(1LL << 40))
-        luaL_argerror(L, idx, lua_pushfstring(L, "%s must be a non-negative integer", what));
-    return static_cast<std::int64_t>(n);
-}
-
-// 1-based index in [1, n]; returns the 0-based index.
-std::int64_t check_index(lua_State* L, int idx, std::int64_t n, const char* what)
-{
-    lua_Number v = luaL_checknumber(L, idx);
-    if (v != std::floor(v) || v < 1 || v > static_cast<lua_Number>(n))
-        luaL_argerror(L, idx,
-                      lua_pushfstring(L, "%s index %f out of range 1..%d", what, (double)v, (int)n));
-    return static_cast<std::int64_t>(v) - 1;
-}
-
-bool is_vector(const MatrixHeader* m) { return m->rows == 1 || m->cols == 1; }
-
-void require_same_size(lua_State* L, const MatrixHeader* a, const MatrixHeader* b, const char* op)
-{
-    if (a->rows != b->rows || a->cols != b->cols)
-        luaL_error(L, "lua_eigen: %s: dimension mismatch (%dx%d and %dx%d)", op, (int)a->rows,
-                   (int)a->cols, (int)b->rows, (int)b->cols);
-}
+using namespace detail;
 
 // ---------------------------------------------------------------------------------------
 // Construction
@@ -445,15 +391,6 @@ int mm_tostring(lua_State* L)
     return 1;
 }
 
-void set_funcs(lua_State* L, const luaL_Reg* regs)
-{
-    for (; regs->name; ++regs)
-    {
-        lua_pushcfunction(L, regs->func);
-        lua_setfield(L, -2, regs->name);
-    }
-}
-
 const luaL_Reg kMethods[] = {
     {"rows", m_rows},   {"cols", m_cols}, {"size", m_size},       {"numel", m_numel},
     {"get", m_get},     {"set", m_set},   {"copy", m_copy},       {"fill", m_fill},
@@ -515,6 +452,7 @@ void push_metatable(lua_State* L)
         set_funcs(L, kMeta);
         lua_newtable(L);
         set_funcs(L, kMethods);
+        register_linalg(L, lua_gettop(L), 0);
         lua_pushvalue(L, -1);
         lua_setfield(L, -3, "methods");
         lua_pushcclosure(L, mm_index, 1);
@@ -530,6 +468,7 @@ int open(lua_State* L)
     lua_pop(L, 1);
     lua_newtable(L);
     set_funcs(L, kModule);
+    register_linalg(L, 0, lua_gettop(L));
     return 1;
 }
 
