@@ -16,7 +16,7 @@ pushes.
 | M0.2 `bootstrap.sh` | done | All steps ran in the container (in two passes after fixes); stamps make reruns no-ops |
 | M0.3 `verify.sh` | done | `--network none`; static checks (singleton, absolute paths), then both runtimes |
 | M0.4 Trivial module, error guard | done | `tests/m0`; numbers under Measurements |
-| M0.5 Sanitizer builds and teardown stress | in progress | Scripts written; first ASan run OOM-killed the compiler at 5 jobs on an 8 GB host; jobs now capped by memory |
+| M0.5 Sanitizer builds and teardown stress | in progress | ASan run found a module-reload race (fixed with `-z nodelete`); rerun of ASan and first TSan run pending |
 | M0.6 GitHub Actions CI | in progress | `ci.yml` written; YAML parses; not run until the human pushes |
 | M1 Numerics | removed | Dropped from scope 2026-11-11; see "Decisions and plan changes" |
 | M2.1 Dispatch queue, `rr.step` | not started | |
@@ -48,6 +48,14 @@ None.
 ## Decisions and plan changes
 
 Record the date, the evidence, and what changed.
+
+- 2026-11-11: Modules are linked with `-z nodelete` (hard rule "SWIG" updated). Evidence: the M0.5
+  ASan run of `teardown_stress` hung for 30 minutes with one thread spinning in
+  `SWIG_PropagateClientData` inside `luaopen_rrlua_m0`. Lua `dlclose`s a C module when the state
+  that loaded it closes, so "load once on one thread first" did not hold: each later `require`
+  reloaded the module and reran SWIG's unlocked init concurrently, corrupting its cast list into a
+  cycle. `teardown_stress` now fails if the module is unmapped after its loading state closes
+  (mutation-checked: fails without the flag, passes with it), and has a 600 s timeout.
 
 - 2026-11-11: Numerics and Eigen dropped from scope at the project owner's direction ("a mistake to
   include eigen in the instructions"). Removed Goal 3, D11, the Eigen hard rule, milestone M1, the

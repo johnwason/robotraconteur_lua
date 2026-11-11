@@ -192,7 +192,9 @@ a Lua handler would have to block that thread until the next pump.
   (`SWIG_RuntimeError:...`) loses the script location. SWIG's generated code closes the block holding C++ temporaries before `lua_error`; keep it
   that way, and do not add typemaps that raise Lua errors while C++ objects are live. SWIG initializes
   its type table in a global on first load with no apparent locking, so host integrations must load the
-  module once on one thread before any concurrent load.
+  module once on one thread before any concurrent load. Modules are linked with `-z nodelete`: Lua
+  `dlclose`s a C module when the last state using it closes, and reloading reruns that unlocked
+  initialization (and would unmap code RR threads may still be running).
 - **RR data through SWIG:** never let SWIG interpret RR values. Use these typemaps:
 
   ```swig

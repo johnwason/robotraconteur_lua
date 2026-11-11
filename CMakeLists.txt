@@ -47,10 +47,14 @@ target_compile_definitions(rrlua_lua_headers INTERFACE
   $<$<STREQUAL:${RRLUA_LUA_FLAVOR},luajit>:RRLUA_LUAJIT=1>)
 
 # Link options for require-able Lua modules: keep everything but luaopen_* hidden,
-# including symbols from static archives (Boost, RR core).
+# including symbols from static archives (Boost, RR core). -z nodelete keeps a module
+# loaded after the last lua_State using it closes (Lua dlcloses C modules on lua_close).
+# Unloading would reset SWIG's unlocked global type table, so the next load would
+# reinitialize it while other threads may be loading too, and would pull code out from
+# under any RR threads still running.
 function(rrlua_module_link_options target)
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    target_link_options(${target} PRIVATE "LINKER:--exclude-libs,ALL")
+    target_link_options(${target} PRIVATE "LINKER:--exclude-libs,ALL" "LINKER:-z,nodelete")
   endif()
   set_target_properties(${target} PROPERTIES PREFIX "")
 endfunction()

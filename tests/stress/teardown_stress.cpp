@@ -15,6 +15,7 @@
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -77,6 +78,17 @@ void rr_node_cycle()
     }
 }
 
+// True if a shared object whose path contains name is mapped into this process.
+bool is_mapped(const char* name)
+{
+    std::ifstream maps("/proc/self/maps");
+    std::string line;
+    while (std::getline(maps, line))
+        if (line.find(name) != std::string::npos)
+            return true;
+    return false;
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -88,6 +100,13 @@ int main(int argc, char** argv)
     // once on one thread before any concurrent load (CLAUDE.md, "SWIG").
     if (!run_state("require('rrlua_m0')"))
         return 1;
+    // That state is closed now. The module must stay loaded (-z nodelete): if it were
+    // unloaded, the concurrent requires below would each reinitialize SWIG's globals.
+    if (!is_mapped("rrlua_m0"))
+    {
+        fail("module unloaded", "rrlua_m0 was unloaded when its last lua_State closed");
+        return 1;
+    }
 
     for (int it = 0; it < iterations; ++it)
     {

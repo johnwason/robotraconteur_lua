@@ -12,4 +12,5 @@ set_target_properties(teardown_stress PROPERTIES ENABLE_EXPORTS ON)
 add_test(NAME "${RRLUA_LUA_FLAVOR}.teardown_stress" COMMAND teardown_stress 20 4)
 set_tests_properties("${RRLUA_LUA_FLAVOR}.teardown_stress" PROPERTIES
   ENVIRONMENT "LUA_CPATH=${RRLUA_MODULE_DIR}/?.so"
+  TIMEOUT 600
   LABELS "stress;sanitizer")
