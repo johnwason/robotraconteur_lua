@@ -83,12 +83,12 @@ if ! done_step rr "$RR_COMMIT"; then
 fi
 
 # --- Python test peer ----------------------------------------------------------------
-if ! done_step venv "$PY_ROBOTRACONTEUR_VERSION"; then
+if ! done_step venv "$PY_ROBOTRACONTEUR_VERSION $PY_NUMPY_VERSION"; then
   rm -rf "$DEPS/venv"
   python3 -m venv "$DEPS/venv"
-  "$DEPS/venv/bin/pip" install "robotraconteur==$PY_ROBOTRACONTEUR_VERSION"
-  "$DEPS/venv/bin/python" -c "import RobotRaconteur; print('python robotraconteur', RobotRaconteur.__version__)"
-  mark_step venv "$PY_ROBOTRACONTEUR_VERSION"
+  "$DEPS/venv/bin/pip" install "robotraconteur==$PY_ROBOTRACONTEUR_VERSION" "numpy==$PY_NUMPY_VERSION"
+  "$DEPS/venv/bin/python" -c "import RobotRaconteur, importlib.metadata as m; print('python robotraconteur', m.version('robotraconteur'))"
+  mark_step venv "$PY_ROBOTRACONTEUR_VERSION $PY_NUMPY_VERSION"
 fi
 
 # --- Reference implementations (clone only) -------------------------------------------

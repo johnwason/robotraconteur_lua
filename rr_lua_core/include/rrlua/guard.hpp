@@ -8,7 +8,7 @@
 // Lua error raised. See CLAUDE.md, "Hard rules for C++ code".
 #pragma once
 
-#include "rrlua/lua.hpp"
+#include "rrlua/lua_api.hpp"
 
 #include <cstddef>
 #include <exception>

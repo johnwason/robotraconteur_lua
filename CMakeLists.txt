@@ -28,6 +28,8 @@ set(RRLUA_LUA_INTERPRETER "" CACHE FILEPATH "Interpreter that runs the Lua tests
 set(RRLUA_COMPAT53_DIR "" CACHE PATH "lua-compat-5.3 source checkout")
 
 option(RRLUA_BUILD_TESTS "Build tests" ON)
+option(RRLUA_SANITIZER_BUILD
+  "Sanitizer build: run Lua tests with the embedding runner instead of the interpreter" OFF)
 
 if(NOT RRLUA_LUA_INCLUDE_DIR OR NOT EXISTS "${RRLUA_LUA_INCLUDE_DIR}/lua.h")
   message(FATAL_ERROR "Set RRLUA_LUA_INCLUDE_DIR to a directory containing lua.h "
@@ -63,15 +65,28 @@ endif()
 # Directory where every require-able module of this build is placed.
 set(RRLUA_MODULE_DIR "${CMAKE_BINARY_DIR}/lua_modules")
 
-# rrlua_add_lua_test(<name> <script> [ARGS ...]): run a Lua script with this build's
-# interpreter, with built modules on package.cpath and tests/lua on package.path.
+# rrlua_add_lua_test(<name> <script> [SANITIZER] [ARGS ...]): run a Lua script with this
+# build's interpreter, with built modules on package.cpath and tests/lua on package.path.
+# SANITIZER marks a test to also run in sanitizer builds (label "sanitizer"); only those
+# tests are added in a sanitizer build.
 function(rrlua_add_lua_test name script)
-  cmake_parse_arguments(T "" "" "ARGS" ${ARGN})
-  add_test(NAME "${RRLUA_LUA_FLAVOR}.${name}"
-           COMMAND "${RRLUA_LUA_INTERPRETER}" "${script}" ${T_ARGS}
+  cmake_parse_arguments(T "SANITIZER" "" "ARGS" ${ARGN})
+  if(RRLUA_SANITIZER_BUILD AND NOT T_SANITIZER)
+    return()
+  endif()
+  if(RRLUA_SANITIZER_BUILD)
+    set(interp $<TARGET_FILE:rrlua_runner>)
+  else()
+    set(interp "${RRLUA_LUA_INTERPRETER}")
+  endif()
+  set(tname "${RRLUA_LUA_FLAVOR}.${name}")
+  add_test(NAME "${tname}" COMMAND ${interp} "${script}" ${T_ARGS}
            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
-  set_tests_properties("${RRLUA_LUA_FLAVOR}.${name}" PROPERTIES ENVIRONMENT
+  set_tests_properties("${tname}" PROPERTIES ENVIRONMENT
     "LUA_CPATH=${RRLUA_MODULE_DIR}/?.so;LUA_PATH=${PROJECT_SOURCE_DIR}/tests/lua/?.lua;RRLUA_LUA_FLAVOR=${RRLUA_LUA_FLAVOR}")
+  if(T_SANITIZER)
+    set_tests_properties("${tname}" PROPERTIES LABELS "sanitizer")
+  endif()
 endfunction()
 
 # rrlua_add_module(<target> <sources...>): a require-able module in RRLUA_MODULE_DIR.

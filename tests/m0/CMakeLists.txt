@@ -17,5 +17,6 @@ target_link_libraries(rrlua_m0 PRIVATE rr_lua_core)
 rrlua_module_link_options(rrlua_m0)
 set_target_properties(rrlua_m0 PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${RRLUA_MODULE_DIR}")
 
-rrlua_add_lua_test(m0.passthrough test_m0.lua)
+rrlua_add_lua_test(m0.passthrough test_m0.lua SANITIZER)
+# RSS measurements are meaningless under sanitizers, so this one is not marked SANITIZER.
 rrlua_add_lua_test(m0.throw_memory test_m0_memory.lua)

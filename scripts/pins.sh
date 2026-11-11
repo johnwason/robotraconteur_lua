@@ -15,6 +15,7 @@ RR_REPO=https://github.com/robotraconteur/robotraconteur
 RR_COMMIT=7cd1610c519613f241b25453754fb118b270cdaf
 
 PY_ROBOTRACONTEUR_VERSION=1.2.9
+PY_NUMPY_VERSION=2.5.4   # required by the robotraconteur wheel; pinned for reproducibility
 
 # Reference implementations: name repo commit
 REFS="
