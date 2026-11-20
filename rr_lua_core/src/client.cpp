@@ -816,6 +816,36 @@ WireConnection* Client::connectWire(lua_State* L, const std::string& name)
     RR_SHARED_PTR<LuaWireConnection> conn = RR_DYNAMIC_POINTER_CAST<LuaWireConnection>(c->wait(L));
     if (!conn)
         throw InvalidOperationException("unexpected wire connection type");
+    // RR core sends a broadcaster's current value from the service's connect handler, before
+    // the connect reply, and the client drops it because its connection does not exist yet
+    // (docs/upstream-proposals/wire-initial-value-before-connect-reply.md). Peek the current
+    // value once and feed it in; a newer packet wins, since RR keeps only newer timestamps.
+    if (conn->Direction() != MemberDefinition_Direction_writeonly)
+    {
+        RR_WEAK_PTR<LuaWireConnection> weak = conn;
+        try
+        {
+            w->peek(
+                true,
+                [weak](const RR_INTRUSIVE_PTR<RRValue>& v, const TimeSpec& ts,
+                       const RR_SHARED_PTR<RobotRaconteurException>& err) {
+                    RR_SHARED_PTR<LuaWireConnection> cn = weak.lock();
+                    if (err || !v || !cn)
+                        return; // no current value, or the service does not support peek
+                    try
+                    {
+                        cn->WirePacketReceived(ts, v);
+                    }
+                    catch (...)
+                    {
+                    }
+                },
+                request_timeout(s->RRGetNode()));
+        }
+        catch (const std::exception&)
+        {
+        }
+    }
     return new WireConnection(L, conn, s);
 }
 

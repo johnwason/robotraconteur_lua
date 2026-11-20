@@ -177,6 +177,163 @@ class ServerTask : public Task
 };
 } // namespace
 
+
+// ------------------------------------------------------------------------------------------
+// Wire and pipe members
+
+void LuaWireMember::use(Mode m)
+{
+    boost::mutex::scoped_lock lock(m_);
+    if (mode_ == m)
+        return;
+    if (mode_ != Mode::none)
+        throw InvalidOperationException("this wire is already used as a " +
+                                        std::string(mode_ == Mode::broadcaster ? "broadcaster" : "receiver"));
+    mode_ = m;
+    if (m == Mode::broadcaster)
+        bcast_ = RR_MAKE_SHARED<WireBroadcaster<RawElement> >();
+    else
+        recv_ = RR_MAKE_SHARED<WireUnicastReceiver<RawElement> >();
+    if (server_)
+    {
+        if (bcast_)
+            bcast_->Init(server_);
+        if (recv_)
+            recv_->Init(server_);
+    }
+}
+
+void LuaWireMember::attach(const RR_SHARED_PTR<WireServer<RawElement> >& server)
+{
+    boost::mutex::scoped_lock lock(m_);
+    if (server_)
+        return; // the object is served by one skel
+    server_ = server;
+    if (bcast_)
+    {
+        bcast_->Init(server_);
+        if (pending_)
+            bcast_->SetOutValue(pending_);
+    }
+    if (recv_)
+    {
+        recv_->Init(server_);
+        recv_->SetInValueLifespan(lifespan_);
+    }
+}
+
+void LuaWireMember::set_out_value(const RawElement& v)
+{
+    boost::mutex::scoped_lock lock(m_);
+    pending_ = v;
+    if (server_ && bcast_)
+        bcast_->SetOutValue(v);
+}
+
+bool LuaWireMember::try_in_value(RawElement& v)
+{
+    boost::mutex::scoped_lock lock(m_);
+    if (!recv_ || !server_)
+        return false;
+    TimeSpec ts;
+    uint32_t ep = 0;
+    return recv_->TryGetInValue(v, ts, ep);
+}
+
+void LuaWireMember::set_in_value_lifespan(int32_t ms)
+{
+    boost::mutex::scoped_lock lock(m_);
+    lifespan_ = ms;
+    if (recv_ && server_)
+        recv_->SetInValueLifespan(ms);
+}
+
+void LuaWireMember::shutdown()
+{
+    boost::mutex::scoped_lock lock(m_);
+    if (server_)
+        server_->Shutdown();
+}
+
+void LuaPipeMember::attach(const RR_SHARED_PTR<PipeServer<RawElement> >& server)
+{
+    boost::mutex::scoped_lock lock(m_);
+    if (server_)
+        return;
+    server_ = server;
+    std::weak_ptr<LuaPipeMember> self = shared_from_this();
+    server_->SetPipeConnectCallback([self](const RR_SHARED_PTR<RobotRaconteur::PipeEndpoint<RawElement> >& ep) {
+        if (std::shared_ptr<LuaPipeMember> p = self.lock())
+            p->connected(ep);
+    });
+}
+
+void LuaPipeMember::connected(const RR_SHARED_PTR<RobotRaconteur::PipeEndpoint<RawElement> >& ep)
+{
+    boost::mutex::scoped_lock lock(m_);
+    std::vector<RR_WEAK_PTR<RobotRaconteur::PipeEndpoint<RawElement> > > keep;
+    for (auto& w : endpoints_)
+        if (!w.expired())
+            keep.push_back(w);
+    keep.push_back(ep);
+    endpoints_.swap(keep);
+}
+
+std::vector<RR_SHARED_PTR<RobotRaconteur::PipeEndpoint<RawElement> > > LuaPipeMember::live()
+{
+    boost::mutex::scoped_lock lock(m_);
+    std::vector<RR_SHARED_PTR<RobotRaconteur::PipeEndpoint<RawElement> > > out;
+    for (auto& w : endpoints_)
+        if (RR_SHARED_PTR<RobotRaconteur::PipeEndpoint<RawElement> > e = w.lock())
+            out.push_back(e);
+    return out;
+}
+
+int LuaPipeMember::send(const RawElement& v)
+{
+    int n = 0;
+    for (const RR_SHARED_PTR<RobotRaconteur::PipeEndpoint<RawElement> >& e : live())
+    {
+        try
+        {
+            // Each endpoint gets its own copy: an element's name is set when it is sent.
+            e->AsyncSendPacket(ShallowCopyMessageElement(v),
+                               [](uint32_t, const RR_SHARED_PTR<RobotRaconteurException>&) {});
+            ++n;
+        }
+        catch (const std::exception&)
+        {
+            // The endpoint closed meanwhile.
+        }
+    }
+    return n;
+}
+
+RawElement LuaPipeMember::receive()
+{
+    for (const RR_SHARED_PTR<RobotRaconteur::PipeEndpoint<RawElement> >& e : live())
+        if (e->Available() > 0)
+            return e->ReceivePacket();
+    return RawElement();
+}
+
+int LuaPipeMember::available()
+{
+    size_t n = 0;
+    for (const RR_SHARED_PTR<RobotRaconteur::PipeEndpoint<RawElement> >& e : live())
+        n += e->Available();
+    return static_cast<int>(n);
+}
+
+int LuaPipeMember::endpoint_count() { return static_cast<int>(live().size()); }
+
+void LuaPipeMember::shutdown()
+{
+    boost::mutex::scoped_lock lock(m_);
+    if (server_)
+        server_->Shutdown();
+}
+
 // ------------------------------------------------------------------------------------------
 // LuaServiceObject
 
@@ -197,6 +354,43 @@ RR_SHARED_PTR<LuaServiceObject> LuaServiceObject::child(const std::string& name,
     boost::mutex::scoped_lock lock(m_);
     auto it = children_.find(name + "[" + index + "]");
     return it == children_.end() ? RR_SHARED_PTR<LuaServiceObject>() : it->second;
+}
+
+std::shared_ptr<LuaWireMember> LuaServiceObject::wire(const std::string& name)
+{
+    member<WireDefinition>(type, name, "wire");
+    boost::mutex::scoped_lock lock(m_);
+    std::shared_ptr<LuaWireMember>& w = wires_[name];
+    if (!w)
+        w = std::make_shared<LuaWireMember>();
+    return w;
+}
+
+std::shared_ptr<LuaPipeMember> LuaServiceObject::pipe(const std::string& name)
+{
+    member<PipeDefinition>(type, name, "pipe");
+    boost::mutex::scoped_lock lock(m_);
+    std::shared_ptr<LuaPipeMember>& p = pipes_[name];
+    if (!p)
+        p = std::make_shared<LuaPipeMember>();
+    return p;
+}
+
+void LuaServiceObject::shutdown_members()
+{
+    std::vector<std::shared_ptr<LuaWireMember> > w;
+    std::vector<std::shared_ptr<LuaPipeMember> > p;
+    {
+        boost::mutex::scoped_lock lock(m_);
+        for (auto& e : wires_)
+            w.push_back(e.second);
+        for (auto& e : pipes_)
+            p.push_back(e.second);
+    }
+    for (auto& e : w)
+        e->shutdown();
+    for (auto& e : p)
+        e->shutdown();
 }
 
 void LuaServiceObject::add_skel(const RR_SHARED_PTR<LuaServiceSkel>& s)
@@ -283,6 +477,77 @@ RR_SHARED_PTR<RRObject> LuaServiceSkel::GetSubObj(boost::string_ref name, boost:
         throw ObjectNotFoundException("object '" + name.to_string() +
                                       (ind.empty() ? std::string() : "[" + ind.to_string() + "]") + "' not found");
     return c;
+}
+
+
+void LuaServiceSkel::ReleaseCastObject()
+{
+    for (auto& w : wire_servers_)
+        w.second->Shutdown();
+    for (auto& p : pipe_servers_)
+        p.second->Shutdown();
+}
+
+void LuaServiceSkel::InitWireServers(const RR_SHARED_PTR<RRObject>& o)
+{
+    RR_SHARED_PTR<LuaServiceObject> obj = RR_DYNAMIC_POINTER_CAST<LuaServiceObject>(o);
+    if (!obj || !wire_servers_.empty())
+        return;
+    for (const RR_SHARED_PTR<MemberDefinition>& m : obj->type->Members)
+        if (RR_SHARED_PTR<WireDefinition> w = RR_DYNAMIC_POINTER_CAST<WireDefinition>(m))
+        {
+            RR_SHARED_PTR<WireServer<RawElement> > ws =
+                RR_MAKE_SHARED<WireServer<RawElement> >(w->Name, shared_from_this(), w->Direction());
+            wire_servers_[w->Name] = ws;
+            obj->wire(w->Name)->attach(ws);
+        }
+}
+
+void LuaServiceSkel::InitPipeServers(const RR_SHARED_PTR<RRObject>& o)
+{
+    RR_SHARED_PTR<LuaServiceObject> obj = RR_DYNAMIC_POINTER_CAST<LuaServiceObject>(o);
+    if (!obj || !pipe_servers_.empty())
+        return;
+    for (const RR_SHARED_PTR<MemberDefinition>& m : obj->type->Members)
+        if (RR_SHARED_PTR<PipeDefinition> p = RR_DYNAMIC_POINTER_CAST<PipeDefinition>(m))
+        {
+            RR_SHARED_PTR<PipeServer<RawElement> > ps =
+                RR_MAKE_SHARED<PipeServer<RawElement> >(p->Name, shared_from_this(), p->IsUnreliable(), p->Direction());
+            pipe_servers_[p->Name] = ps;
+            obj->pipe(p->Name)->attach(ps);
+        }
+}
+
+void LuaServiceSkel::DispatchWireMessage(const RR_INTRUSIVE_PTR<MessageEntry>& m, uint32_t e)
+{
+    auto it = wire_servers_.find(m->MemberName.str().to_string());
+    if (it == wire_servers_.end())
+        throw MemberNotFoundException("wire member not found");
+    it->second->WirePacketReceived(m, e);
+}
+
+void LuaServiceSkel::DispatchPipeMessage(const RR_INTRUSIVE_PTR<MessageEntry>& m, uint32_t e)
+{
+    auto it = pipe_servers_.find(m->MemberName.str().to_string());
+    if (it == pipe_servers_.end())
+        throw MemberNotFoundException("pipe member not found");
+    it->second->PipePacketReceived(m, e);
+}
+
+RR_INTRUSIVE_PTR<MessageEntry> LuaServiceSkel::CallWireFunction(const RR_INTRUSIVE_PTR<MessageEntry>& m, uint32_t e)
+{
+    auto it = wire_servers_.find(m->MemberName.str().to_string());
+    if (it == wire_servers_.end())
+        throw MemberNotFoundException("wire member not found");
+    return it->second->WireCommand(m, e);
+}
+
+RR_INTRUSIVE_PTR<MessageEntry> LuaServiceSkel::CallPipeFunction(const RR_INTRUSIVE_PTR<MessageEntry>& m, uint32_t e)
+{
+    auto it = pipe_servers_.find(m->MemberName.str().to_string());
+    if (it == pipe_servers_.end())
+        throw MemberNotFoundException("pipe member not found");
+    return it->second->PipeCommand(m, e);
 }
 
 void LuaServiceSkel::answer(Kind kind, const RR_WEAK_PTR<ServiceSkel>& skel, const RR_INTRUSIVE_PTR<MessageElement>& value,
@@ -422,6 +687,107 @@ Service* Service::addObjRef(lua_State* L, const std::string& name, rl::Arg index
     return add_child(L, name, ind, type, handlers);
 }
 
+
+ServiceWire* Service::wireBroadcaster(const std::string& name)
+{
+    std::shared_ptr<LuaWireMember> w = obj_->wire(name);
+    w->use(LuaWireMember::Mode::broadcaster);
+    RR_SHARED_PTR<WireDefinition> d = member<WireDefinition>(obj_->type, name, "wire");
+    return new ServiceWire(w, d->Type, std::make_shared<MarshalContext>(server_context(node_->node, obj_->type)), true);
+}
+
+ServiceWire* Service::wireReceiver(const std::string& name)
+{
+    std::shared_ptr<LuaWireMember> w = obj_->wire(name);
+    w->use(LuaWireMember::Mode::receiver);
+    RR_SHARED_PTR<WireDefinition> d = member<WireDefinition>(obj_->type, name, "wire");
+    return new ServiceWire(w, d->Type, std::make_shared<MarshalContext>(server_context(node_->node, obj_->type)), false);
+}
+
+ServicePipe* Service::pipe(const std::string& name)
+{
+    std::shared_ptr<LuaPipeMember> p = obj_->pipe(name);
+    RR_SHARED_PTR<PipeDefinition> d = member<PipeDefinition>(obj_->type, name, "pipe");
+    return new ServicePipe(p, d->Type, std::make_shared<MarshalContext>(server_context(node_->node, obj_->type)));
+}
+
+ServiceWire::ServiceWire(std::shared_ptr<LuaWireMember> w, RR_SHARED_PTR<TypeDefinition> type, MarshalContextHolder ctx,
+                         bool broadcaster)
+    : w_(std::move(w)), type_(std::move(type)), ctx_(std::move(ctx)), broadcaster_(broadcaster)
+{}
+
+void ServiceWire::setOutValue(rl::Arg value)
+{
+    if (!broadcaster_)
+        throw InvalidOperationException("setOutValue: this is a wire receiver");
+    RawElement el = pack_element(value.L, value.idx, type_, *ctx_);
+    el->ElementName = "value";
+    w_->set_out_value(el);
+}
+
+rl::Ret ServiceWire::getInValue(lua_State* L)
+{
+    RawElement el;
+    if (broadcaster_ || !w_->try_in_value(el))
+        throw ValueNotSetException("wire in value is not set (or has expired)");
+    unpack_element(L, el, type_, *ctx_);
+    return {1};
+}
+
+rl::Ret ServiceWire::tryGetInValue(lua_State* L)
+{
+    RawElement el;
+    if (broadcaster_ || !w_->try_in_value(el))
+    {
+        lua_pushboolean(L, 0);
+        return {1};
+    }
+    lua_pushboolean(L, 1);
+    unpack_element(L, el, type_, *ctx_);
+    return {2};
+}
+
+void ServiceWire::setInValueLifespan(double seconds)
+{
+    w_->set_in_value_lifespan(!(seconds >= 0) ? -1 : static_cast<int32_t>(seconds * 1000.0 + 0.5));
+}
+
+ServicePipe::ServicePipe(std::shared_ptr<LuaPipeMember> p, RR_SHARED_PTR<TypeDefinition> type, MarshalContextHolder ctx)
+    : p_(std::move(p)), type_(std::move(type)), ctx_(std::move(ctx))
+{}
+
+int ServicePipe::sendPacket(rl::Arg value)
+{
+    RawElement el = pack_element(value.L, value.idx, type_, *ctx_);
+    el->ElementName = "value";
+    return p_->send(el);
+}
+
+rl::Ret ServicePipe::receivePacket(lua_State* L)
+{
+    RawElement el = p_->receive();
+    if (!el)
+        throw InvalidOperationException("no packet available");
+    unpack_element(L, el, type_, *ctx_);
+    return {1};
+}
+
+rl::Ret ServicePipe::tryReceivePacket(lua_State* L)
+{
+    RawElement el = p_->receive();
+    if (!el)
+    {
+        lua_pushboolean(L, 0);
+        return {1};
+    }
+    lua_pushboolean(L, 1);
+    unpack_element(L, el, type_, *ctx_);
+    return {2};
+}
+
+int ServicePipe::available() { return p_->available(); }
+int ServicePipe::endpointCount() { return p_->endpoint_count(); }
+
 void Service::close()
 {
     if (closed_)
@@ -432,6 +798,7 @@ void Service::close()
     obj_->handlers->closed.store(true);
     if (!node_->shutdown)
         node_->node->CloseService(name_);
+    obj_->shutdown_members();
 }
 
 // ------------------------------------------------------------------------------------------

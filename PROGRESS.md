@@ -23,7 +23,7 @@ locally on Lua 5.4.9 and LuaJIT 2.1, 9 tests each.
 | M2.3 `rr.array`, marshalling | done | Every type, including multidim arrays of pods and namedarrays, round trips through the real wire format and against the C++ test server (TS1, TS3, TS5) |
 | M2.4 Connect, properties, functions, objrefs | done, pending sanitizers | TS1, TS3 and TS5 pass on both runtimes; full CI green except the two RR core sanitizer findings (see In progress) |
 | M3 Client streaming and async | done, sanitizer CI pending core fix | Events, callbacks, wires, pipes, async ops, `rr.await`, nested-wait detection; `host_sim streaming` and the large-array check pass on both runtimes |
-| M4 Server core | in progress | Service types, TCP server, services with properties, functions, events and an objref registry done; wires, pipes, Python client next |
+| M4 Server core | in progress | Service types, TCP server, services with properties, functions, events, objref registry, wire broadcasters and receivers, pipes done; Python client and `host_sim` scenarios next |
 | M5 Remaining parity | not started | |
 | M6 CoppeliaSim slice | human gate | Install and licensing needed |
 | M7 Tesseract integration | human gate | Confirm demand first |
@@ -54,7 +54,14 @@ M4 (server core), started 2026-11-20. Done (M4.1):
   exercises properties, functions, structs, errors, events and objrefs on both runtimes.
 - Integer results from SWIG methods are now Lua integers (a typemap; SWIG pushed floats, so a port
   printed as `22231.0`).
-Next: server wires (broadcaster, unicast receiver) and pipes (broadcaster, received packets);
-a Python client exercising every member kind; `host_sim` service scenarios (state closed with
+Done (M4.2): `svc:wireBroadcaster(name)` (`setOutValue`; the latest value is kept until a
+child object's wire server exists, which is when a client first opens that objref),
+`svc:wireReceiver(name)` (`getInValue`, `tryGetInValue`, `setInValueLifespan`), one mode per wire;
+`svc:pipe(name)` (`sendPacket` to every connected endpoint, returns the count; `receivePacket`,
+`tryReceivePacket`, `available` drain packets kept in each endpoint's own RR queue;
+`endpointCount`). RR core finding: a broadcaster's initial value is sent before the connect reply
+and every RR client drops it (`docs/upstream-proposals/wire-initial-value-before-connect-reply.md`);
+the Lua client works around it by peeking once after connecting.
+Next: a Python client exercising every member kind; `host_sim` service scenarios (state closed with
 connected clients; a service surviving its state being closed and recreated on a host node).
 

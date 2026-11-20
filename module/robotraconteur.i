@@ -19,6 +19,8 @@ namespace rl
 {
 class Client;
 class Service;
+class ServiceWire;
+class ServicePipe;
 class WireConnection;
 class PipeEndpoint;
 %nodefaultctor Node;
@@ -51,7 +53,38 @@ class Service
     %newobject addObjRef;
     Service* addObjRef(lua_State* L, const std::string& name, const std::string& type, rl::Arg handlers);
     Service* addObjRef(lua_State* L, const std::string& name, rl::Arg index, const std::string& type, rl::Arg handlers);
+    %newobject wireBroadcaster;
+    ServiceWire* wireBroadcaster(const std::string& name);
+    %newobject wireReceiver;
+    ServiceWire* wireReceiver(const std::string& name);
+    %newobject pipe;
+    ServicePipe* pipe(const std::string& name);
     void close();
+};
+
+%nodefaultctor ServiceWire;
+%nodefaultdtor ServiceWire;
+class ServiceWire
+{
+  public:
+    ~ServiceWire();
+    void setOutValue(rl::Arg value);
+    rl::Ret getInValue(lua_State* L);
+    rl::Ret tryGetInValue(lua_State* L);
+    void setInValueLifespan(double seconds);
+};
+
+%nodefaultctor ServicePipe;
+%nodefaultdtor ServicePipe;
+class ServicePipe
+{
+  public:
+    ~ServicePipe();
+    int sendPacket(rl::Arg value);
+    rl::Ret receivePacket(lua_State* L);
+    rl::Ret tryReceivePacket(lua_State* L);
+    int available();
+    int endpointCount();
 };
 
 %nodefaultctor Client;

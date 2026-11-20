@@ -25,11 +25,16 @@ object Root
     event moved(Point p, double t)
     objref Child child
     objref Child{int32} kids
+    wire double[] state [readonly]
+    wire double[] command [writeonly]
+    wire int32 both
+    pipe double[] frames
 end
 
 object Child
     property int32 id
     function string hello(string who)
+    wire int32 counter [readonly]
 end
 ]]
 
@@ -69,7 +74,9 @@ local function child(id)
     callFunction = function(name, who) if name == "hello" then return "hello " .. who .. " from " .. id end end,
   }
 end
-svc:addObjRef("child", "Child", child(0))
+local child_svc = svc:addObjRef("child", "Child", child(0))
+-- Set before any client asks for the child: the wire server does not exist yet.
+child_svc:wireBroadcaster("counter"):setOutValue(5)
 svc:addObjRef("kids", 7, "Child", child(7))
 svc:addObjRef("kids", 9, "experimental.lua_server_test.Child", child(9))
 
@@ -117,6 +124,63 @@ t.check("objrefs from the registry", function()
   t.eq(c:getObjRef("kids", 9):getProperty("id"), 9)
   t.raises(function() c:getObjRef("kids", 8) end, "not found")
   t.raises(function() svc:addObjRef("kids", "Child", child(1)) end, "is indexed")
+end)
+
+local function wait_for(cond, what)
+  for _ = 1, 250 do
+    if cond() then return end
+    rr.sleep(0.01)
+  end
+  error("timed out waiting for " .. what, 2)
+end
+
+t.check("wire broadcaster and receiver", function()
+  local b = svc:wireBroadcaster("state")
+  b:setOutValue({ 1, 2, 3 })
+  local w = c:connectWire("state")
+  wait_for(function() return w:inValueValid() end, "the broadcast value")
+  t.eq(w:getInValue()[3], 3)
+  b:setOutValue({ 4 })
+  wait_for(function() return w:getInValue():numel() == 1 end, "the new broadcast value")
+  t.eq(w:getInValue()[1], 4)
+  t.raises(function() b:getInValue() end, "not set")
+
+  local r = svc:wireReceiver("command")
+  t.eq(r:tryGetInValue(), false)
+  local cw = c:connectWire("command")
+  cw:setOutValue({ 7, 8 })
+  wait_for(function() return (r:tryGetInValue()) end, "the received value")
+  local ok, v = r:tryGetInValue(); t.eq(ok, true); t.eq(v[2], 8)
+  t.raises(function() r:setOutValue({ 1 }) end, "receiver")
+  svc:wireBroadcaster("both")
+  t.raises(function() svc:wireReceiver("both") end, "already used as a broadcaster")
+  t.raises(function() svc:wireBroadcaster("nosuch") end, "not found")
+  w:close(); cw:close()
+end)
+
+t.check("a child object's wire, set before the objref was opened", function()
+  local ch = c:getObjRef("child")
+  local w = ch:connectWire("counter")
+  wait_for(function() return w:inValueValid() end, "the child's wire value")
+  t.eq(w:getInValue(), 5)
+  w:close()
+end)
+
+t.check("pipes in both directions", function()
+  local p = svc:pipe("frames")
+  t.eq(p:endpointCount(), 0)
+  local e = c:connectPipe("frames")
+  wait_for(function() return p:endpointCount() == 1 end, "the endpoint")
+  t.eq(p:sendPacket({ 1, 2 }), 1)
+  wait_for(function() return e:available() == 1 end, "the packet at the client")
+  t.eq(e:receivePacket()[2], 2)
+  e:sendPacket({ 9 }); e:sendPacket({ 10 })
+  wait_for(function() return p:available() == 2 end, "the packets at the service")
+  t.eq(p:receivePacket()[1], 9)
+  local ok, v = p:tryReceivePacket(); t.eq(ok, true); t.eq(v[1], 10)
+  t.eq(p:tryReceivePacket(), false)
+  e:close()
+  wait_for(function() return p:endpointCount() == 0 end, "the endpoint to close")
 end)
 
 t.check("closing the service", function()
