@@ -76,3 +76,5 @@ const char* set_element_raw(lua_State* L, RobotRaconteur::DataTypes t, void* p, 
 int rl_array_new(lua_State* L);
 int rl_multidim_new(lua_State* L);
 int rl_isarray(lua_State* L);
+int rl_int64_new(lua_State* L);
+int rl_uint64_new(lua_State* L);

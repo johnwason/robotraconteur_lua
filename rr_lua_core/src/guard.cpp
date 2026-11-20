@@ -1,7 +1,10 @@
 // Copyright 2026 the robotraconteur_lua authors. SPDX-License-Identifier: Apache-2.0
 #include "rrlua/guard.hpp"
 
+#include <RobotRaconteur.h>
+
 #include <cstring>
+#include <string>
 #include <stdexcept>
 
 namespace rl
@@ -24,6 +27,19 @@ void ErrorBuffer::assign_current_exception() noexcept
     try
     {
         throw;
+    }
+    catch (const RobotRaconteur::RobotRaconteurException& e)
+    {
+        // "RobotRaconteur.InvalidArgument: message" (or the service-defined error name)
+        try
+        {
+            std::string m = e.Error + ": " + e.Message;
+            assign(m.c_str());
+        }
+        catch (...)
+        {
+            assign(e.what());
+        }
     }
     catch (const std::exception& e)
     {

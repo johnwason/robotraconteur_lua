@@ -26,6 +26,8 @@ set(RRLUA_LUA_LIBRARY "" CACHE FILEPATH
     "Lua library to link test executables against (modules do not link Lua)")
 set(RRLUA_LUA_INTERPRETER "" CACHE FILEPATH "Interpreter that runs the Lua tests")
 set(RRLUA_COMPAT53_DIR "" CACHE PATH "lua-compat-5.3 source checkout")
+set(RRLUA_TEST_SERVER "" CACHE FILEPATH "RR core's robotraconteur_test_server, for client tests")
+set(RRLUA_TEST_VECTORS "" CACHE FILEPATH "RR core's test/data/test_vectors.bin")
 
 option(RRLUA_BUILD_TESTS "Build tests" ON)
 option(RRLUA_SANITIZER_BUILD
@@ -66,6 +68,13 @@ if(RRLUA_BUILD_TESTS)
   endif()
 endif()
 
+# Each runtime's client tests use their own port, so two build trees can test at once.
+if(RRLUA_LUA_FLAVOR STREQUAL "luajit")
+  set(RRLUA_TEST_PORT 22232)
+else()
+  set(RRLUA_TEST_PORT 22231)
+endif()
+
 # Directory where every require-able module of this build is placed.
 set(RRLUA_MODULE_DIR "${CMAKE_BINARY_DIR}/lua_modules")
 
@@ -87,7 +96,7 @@ function(rrlua_add_lua_test name script)
   add_test(NAME "${tname}" COMMAND ${interp} "${script}" ${T_ARGS}
            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
   set_tests_properties("${tname}" PROPERTIES ENVIRONMENT
-    "LUA_CPATH=${RRLUA_MODULE_DIR}/?.so;LUA_PATH=${PROJECT_SOURCE_DIR}/tests/lua/?.lua;RRLUA_LUA_FLAVOR=${RRLUA_LUA_FLAVOR}")
+    "LUA_CPATH=${RRLUA_MODULE_DIR}/?.so;LUA_PATH=${PROJECT_SOURCE_DIR}/tests/lua/?.lua;RRLUA_LUA_FLAVOR=${RRLUA_LUA_FLAVOR};RRLUA_TEST_SERVER=${RRLUA_TEST_SERVER};RRLUA_TEST_VECTORS=${RRLUA_TEST_VECTORS};RRLUA_TEST_PORT=${RRLUA_TEST_PORT}")
   if(T_SANITIZER)
     set_tests_properties("${tname}" PROPERTIES LABELS "sanitizer")
   endif()

@@ -61,6 +61,8 @@ for san in "${sanitizers[@]}"; do
     -DRRLUA_LUA_LIBRARY="$DEPS/lua54/lib/liblua.a" \
     -DRRLUA_LUA_INTERPRETER="$DEPS/lua54/bin/lua" \
     -DRRLUA_COMPAT53_DIR="$DEPS/src/lua-compat-5.3" \
+    -DRRLUA_TEST_SERVER="$DEPS/rr/test/robotraconteur_test_server" \
+    -DRRLUA_TEST_VECTORS="$DEPS/src/robotraconteur/test/data/test_vectors.bin" \
     -DRRLUA_SANITIZER_BUILD=ON \
     -DCMAKE_PREFIX_PATH="$rri"
   cmake --build "$bdir" -j "$JOBS"

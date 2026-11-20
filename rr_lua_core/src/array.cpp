@@ -844,3 +844,72 @@ int rl_isarray(lua_State* L)
     lua_pushboolean(L, rl::test_array(L, 1) != nullptr);
     return 1;
 }
+
+namespace
+{
+// Parse a whole decimal string as a 64-bit integer. Returns false on any junk or overflow.
+bool parse_dec(const char* s, bool is_signed, std::int64_t& sv, std::uint64_t& uv)
+{
+    if (!s || !*s)
+        return false;
+    bool neg = false;
+    if (*s == '-' || *s == '+')
+    {
+        neg = *s == '-';
+        ++s;
+    }
+    if (!*s)
+        return false;
+    std::uint64_t v = 0;
+    for (; *s; ++s)
+    {
+        if (*s < '0' || *s > '9')
+            return false;
+        std::uint64_t d = static_cast<std::uint64_t>(*s - '0');
+        if (v > (std::numeric_limits<std::uint64_t>::max() - d) / 10)
+            return false;
+        v = v * 10 + d;
+    }
+    if (is_signed)
+    {
+        if (neg ? v > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()) + 1
+                : v > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))
+            return false;
+        sv = neg ? static_cast<std::int64_t>(0 - v) : static_cast<std::int64_t>(v);
+        return true;
+    }
+    if (neg && v != 0)
+        return false;
+    uv = v;
+    return true;
+}
+
+int make_box(lua_State* L, DataTypes t)
+{
+    std::int64_t one = 1;
+    bool is_signed = t == RobotRaconteur::DataTypes_int64_t;
+    if (lua_type(L, 1) == LUA_TSTRING)
+    {
+        std::int64_t sv = 0;
+        std::uint64_t uv = 0;
+        if (!parse_dec(lua_tostring(L, 1), is_signed, sv, uv))
+            return luaL_argerror(L, 1, is_signed ? "not a decimal int64" : "not a decimal uint64");
+        rl::ArrayHeader* a = rl::push_array(L, t, &one, 1);
+        if (is_signed)
+            std::memcpy(rl::array_data(a), &sv, 8);
+        else
+            std::memcpy(rl::array_data(a), &uv, 8);
+        return 1;
+    }
+    rl::ArrayHeader* a = rl::push_array(L, t, &one, 1);
+    const char* err = rl::set_array_element(L, a, 0, 1);
+    if (err)
+        return luaL_argerror(L, 1, err);
+    return 1;
+}
+} // namespace
+
+// rr.int64(x), rr.uint64(x): a 1-element box from a number, box or decimal string, for
+// values Lua cannot hold exactly (all large ones on LuaJIT; uint64 above maxinteger on 5.3+).
+int rl_int64_new(lua_State* L) { return make_box(L, RobotRaconteur::DataTypes_int64_t); }
+int rl_uint64_new(lua_State* L) { return make_box(L, RobotRaconteur::DataTypes_uint64_t); }

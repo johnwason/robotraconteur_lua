@@ -21,7 +21,7 @@ locally on Lua 5.4.9 and LuaJIT 2.1, 9 tests each.
 | M2.1 Dispatch queue, `rr.step` | in progress | Nodes, default node, borrowed-node C++ API, per-state queue, `rr.step(budget)`; Lua tests pass on both runtimes. Teardown with live threads is tested in M2.2 `host_sim` |
 | M2.2 `host_sim` harness | in progress | `tests/host_sim` links the binding statically; scenarios `states` (close and recreate a state mid-run while threads post) and `borrowed` pass. Live-connection scenario comes with M2.4 |
 | M2.3 `rr.array`, marshalling | in progress | `rr.array` done. Marshalling (`rr_lua_core/src/marshal.cpp`) packs and unpacks every type through the real wire format, tested with `rr._roundtrip` on both runtimes. Missing: multidim arrays of pods/namedarrays (raise a clear error). Acceptance against the C++ test server comes with M2.4 |
-| M2.4 Connect, properties, functions, objrefs | not started | |
+| M2.4 Connect, properties, functions, objrefs | in progress | `node:connectService`, `getProperty`/`setProperty`, `callFunction`, `getObjRef`, `close`, RR errors as Lua errors: `tests/servicetest/test_ts1.lua` passes against the C++ test server on both runtimes |
 | M3 Client streaming and async | not started | |
 | M4 Server core | not started | |
 | M5 Remaining parity | not started | |
@@ -38,17 +38,20 @@ M0.6 needs the human to push `dev`, then a green CI run there; the scratch runs 
 
 ## In progress
 
-M2.4 (connect, properties, functions, objrefs, exceptions). Plan:
-- `rl::DynamicServiceFactory` (RR `DynamicServiceFactory`) installed on every binding node, creating
-  a `ServiceFactory` per pulled definition whose `CreateStub` returns `rl::DynamicStub` (a
-  `ServiceStub` with the object's `ServiceEntryDefinition`). Model: MEX `MexServiceFactory`,
-  `MexServiceStub`.
-- SWIG handle `rl::Client`: `getProperty` and `setProperty` (`rl::Arg`/`rl::Ret`), `callFunction`
-  (`%native`), `getObjRef(name[, index])`, `close()`. Requests use `AsyncProcessRequest`; the blocking
-  forms wait on the Lua thread for the RR thread to complete them (no Lua on RR threads, D6/D9).
-- `node:connectService(url)`; RR exceptions become Lua errors carrying the RR error name.
-- Tests against `.deps/rr/test/robotraconteur_test_server` and the test vector blob; read
-  `TEST_VECTORS_FORMAT.md` and model the reader on `test/python/RobotRaconteurTest/testvectors.py`.
+M2.4 and the M2 acceptance. Done so far: dynamic stubs (`rl::DynamicStub`, `rl::StubFactory`,
+installed on owned nodes), `rl::Client`, TCP/local/intra client transports on owned nodes, the test
+vector reader (`rr._testVector`), and TestService1 properties (all numeric types, d5/d6 multidim,
+64-bit boxes, string, struct from the server), functions, remote exceptions and objrefs against
+`robotraconteur_test_server` (`tests/servicetest/test_ts1.lua`, `RUN_SERIAL`, port per runtime).
+Next, in order:
+1. Rest of TestService1 from `ServiceTestClient.py`: struct to the server, map, list and varvalue
+   properties, `struct3`, the rest of `TestObjRefs` (`o6_op`).
+2. TestService3 (`RobotRaconteurTestService2`: pods, namedarrays, enums, cdouble, bool) from
+   `ServiceTestClient2.py`, and TestService5 from `ServiceTestClient3.py`, skipping streaming members
+   (M3).
+3. `host_sim`: close a state with a live connection; two nodes over `IntraTransport` (a C++ service
+   on a host node, Lua client in a state), shutting one down or closing its state leaves the other.
+4. Full `scripts/remote-ci.sh` run (sanitizers) for the M2 acceptance.
 
 ## Blocked / needs a human
 

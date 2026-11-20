@@ -98,6 +98,20 @@ t.check("64-bit integers: exact, boxed when Lua cannot hold them", function()
   t.eq(rr.array("int32", { b64 })[1], 5)
 end)
 
+t.check("rr.int64 and rr.uint64 boxes from decimal strings", function()
+  t.eq(tostring(rr.int64("-9223372036854775808")), "rr.array int64[1] -9223372036854775808")
+  t.eq(tostring(rr.uint64("18446744073709551615")), "rr.array uint64[1] 18446744073709551615")
+  t.eq(rr.int64(5)[1], 5)
+  t.raises(function() rr.int64("9223372036854775808") end, "not a decimal int64")
+  t.raises(function() rr.uint64("-1") end, "not a decimal uint64")
+  t.raises(function() rr.uint64("18446744073709551616") end, "not a decimal uint64")
+  t.raises(function() rr.int64("12x") end, "not a decimal int64")
+  t.raises(function() rr.int64(1.5) end, "expected an integer")
+  -- a box converts into any integer element type where the value fits
+  t.eq(rr.array("uint8", { rr.uint64("200") })[1], 200)
+  t.raises(function() rr.array("uint8", { rr.uint64("300") }) end, "out of range")
+end)
+
 t.check("multidim arrays are column-major with 1-based indices", function()
   -- 2 x 3, column-major values: (1,1)=1 (2,1)=2 (1,2)=3 (2,2)=4 (1,3)=5 (2,3)=6
   local m = rr.multidim("int32", { 2, 3 }, { 1, 2, 3, 4, 5, 6 })

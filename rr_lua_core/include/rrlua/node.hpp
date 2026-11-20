@@ -13,6 +13,8 @@
 namespace rl
 {
 
+class Client;
+
 class Node
 {
   public:
@@ -24,6 +26,11 @@ class Node
     bool isShutdown();
     // Shut down an owned node. Raises for a borrowed node. Idempotent.
     void shutdown();
+
+    // Connect to a service (blocking). Returns a handle owned by the caller.
+    Client* connectService(const std::string& url);
+
+    std::shared_ptr<NodeEntry> entry() const { return entry_; }
 
     // The node, or an exception if it has been shut down through this binding.
     RR_SHARED_PTR<RobotRaconteur::RobotRaconteurNode> rr_node();

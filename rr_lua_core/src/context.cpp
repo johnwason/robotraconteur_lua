@@ -1,6 +1,7 @@
 // Copyright 2026 the robotraconteur_lua authors. SPDX-License-Identifier: Apache-2.0
 #include "rrlua/context.hpp"
 
+#include "rrlua/client.hpp"
 #include "rrlua/thread_pool.hpp"
 
 #include <new>
@@ -117,9 +118,16 @@ std::shared_ptr<NodeEntry> StateContext::create_node(const std::string& name, in
     auto node = RR_MAKE_SHARED<RobotRaconteur::RobotRaconteurNode>();
     if (!name.empty())
         node->SetNodeName(name);
+    node->SetDynamicServiceFactory(RR_MAKE_SHARED<DynamicStubFactory>());
     init_node(node);
     if (thread_count > 0)
         node->SetThreadPoolCount(thread_count);
+    // Client transports. Server transports are started explicitly (M4).
+    node->RegisterTransport(RR_MAKE_SHARED<RobotRaconteur::TcpTransport>(node));
+    node->RegisterTransport(RR_MAKE_SHARED<RobotRaconteur::LocalTransport>(node));
+    RR_SHARED_PTR<RobotRaconteur::IntraTransport> intra = RR_MAKE_SHARED<RobotRaconteur::IntraTransport>(node);
+    intra->StartClient();
+    node->RegisterTransport(intra);
     auto e = std::make_shared<NodeEntry>();
     e->node = node;
     e->owned = true;
