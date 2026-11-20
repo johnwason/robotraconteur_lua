@@ -55,6 +55,8 @@ local svc = server:registerService("svc", "experimental.lua_server_test.Root", {
     end
   end,
 })
+buf = svc:memory("buf", rr.array("double", 10))
+grid = svc:memory("grid", rr.multidim("int32", { 3, 4 }))
 t.eq(svc:getName(), "svc"); t.eq(svc:getType(), "experimental.lua_server_test.Root")
 
 local function child(id)
@@ -186,6 +188,22 @@ t.check("service generators", function()
   local g3 = c:callGenerator("count", 200)
   for _ = 1, 98 do g3:next() end
   t.raises(function() g3:next() end, "bad count")
+end)
+
+t.check("service memories, served without Lua", function()
+  local m = c:getMemory("buf")
+  t.eq(m:length(), 10)
+  m:write(3, { 1.5, 2.5 })
+  t.eq(buf:read(3, 2)[2], 2.5) -- the service's own view
+  buf:write(10, { 9 })
+  t.eq(m:read(10, 1)[1], 9)
+  local g = c:getMemory("grid")
+  t.eq(g:dims()[2], 4)
+  g:write({ 2, 3 }, rr.multidim("int32", { 2, 2 }, { 1, 2, 3, 4 }))
+  local all = grid:read({ 1, 1 }, { 3, 4 })
+  t.eq(all[2 + (3 - 1) * 3], 1); t.eq(all[3 + (4 - 1) * 3], 4)
+  t.raises(function() svc:memory("buf", rr.array("int32", 2)) end, "rr.array of double")
+  t.raises(function() svc:memory("nosuch", rr.array("double", 2)) end, "not found")
 end)
 
 t.check("closing the service", function()

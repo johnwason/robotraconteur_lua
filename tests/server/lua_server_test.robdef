@@ -24,6 +24,8 @@ object Root
     wire double[] command [writeonly]
     wire int32 both
     pipe double[] frames
+    memory double[] buf
+    memory int32[*] grid
 end
 
 object Child

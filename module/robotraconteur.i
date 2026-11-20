@@ -14,12 +14,14 @@
 #include "rrlua/streaming.hpp"
 #include "rrlua/server.hpp"
 #include "rrlua/generator.hpp"
+#include "rrlua/memory.hpp"
 %}
 
 namespace rl
 {
 class Client;
 class Generator;
+class Memory;
 class Service;
 class ServiceWire;
 class ServicePipe;
@@ -61,7 +63,23 @@ class Service
     ServiceWire* wireReceiver(const std::string& name);
     %newobject pipe;
     ServicePipe* pipe(const std::string& name);
+    %newobject memory;
+    Memory* memory(lua_State* L, const std::string& name, rl::Arg initial);
     void close();
+};
+
+%nodefaultctor Memory;
+%nodefaultdtor Memory;
+class Memory
+{
+  public:
+    ~Memory();
+    std::string type();
+    double length();
+    rl::Ret dims(lua_State* L);
+    rl::Ret read(lua_State* L, rl::Arg pos);
+    rl::Ret read(lua_State* L, rl::Arg pos, rl::Arg count);
+    void write(rl::Arg pos, rl::Arg data);
 };
 
 %nodefaultctor Generator;
@@ -121,6 +139,8 @@ class Client
     long long addEventListener(lua_State* L, const std::string& name, rl::Arg fn);
     bool removeEventListener(lua_State* L, long long id);
     void setCallback(lua_State* L, const std::string& name, rl::Arg fn);
+    %newobject getMemory;
+    Memory* getMemory(const std::string& name);
     %newobject connectWire;
     WireConnection* connectWire(lua_State* L, const std::string& name);
     %newobject connectPipe;

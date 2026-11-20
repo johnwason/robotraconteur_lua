@@ -74,6 +74,17 @@ def main():
     g.Close()
     print("ok generators")
 
+    # memories (served by the core from the Lua service's native arrays)
+    import numpy as np
+    assert c.buf.Length == 10
+    c.buf.Write(2, np.array([1.5, 2.5]), 0, 2)
+    r = np.zeros(10)
+    c.buf.Read(0, r, 0, 10)
+    assert r[3] == 2.5
+    assert list(c.grid.Dimensions) == [3, 4]
+    c.grid.Write([0, 0], np.array([[5, 6], [7, 8]], dtype=np.int32), [0, 0], [2, 2])
+    print("ok memories")
+
     # wires: the broadcaster (updated by the Lua service every step) and the receiver
     w = c.state.Connect()
     wait_for(lambda: w.InValueValid, "the broadcast value")

@@ -4,6 +4,7 @@
 #include "rrlua/array.hpp"
 #include "rrlua/async.hpp"
 #include "rrlua/generator.hpp"
+#include "rrlua/memory.hpp"
 #include "rrlua/ops.hpp"
 #include "rrlua/server.hpp"
 
@@ -564,6 +565,13 @@ int Client::call_function(lua_State* L)
         throw std::runtime_error("Lua stack overflow");
     unpack_element(L, res->FindElement("return"), f->ReturnType, ctx);
     return 1;
+}
+
+Memory* Client::getMemory(const std::string& name)
+{
+    RR_SHARED_PTR<DynamicStub> s = stub();
+    RR_SHARED_PTR<MemoryDefinition> d = find_member<MemoryDefinition>(s->objtype, name, "memory");
+    return new Memory(make_client_memory(d, s));
 }
 
 Generator* Client::call_generator(lua_State* L) { return rl::call_generator(L, stub()); }

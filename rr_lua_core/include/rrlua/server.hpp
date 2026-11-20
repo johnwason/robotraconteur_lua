@@ -30,6 +30,8 @@ namespace rl
 {
 
 class LuaServiceSkel;
+class MemoryAccess;
+class Memory;
 
 typedef RR_INTRUSIVE_PTR<RobotRaconteur::MessageElement> RawElement;
 typedef std::shared_ptr<MarshalContext> MarshalContextHolder;
@@ -106,6 +108,8 @@ class LuaServiceObject : public RobotRaconteur::RRObject
     std::shared_ptr<LuaWireMember> wire(const std::string& name);
     std::shared_ptr<LuaPipeMember> pipe(const std::string& name);
     void shutdown_members();
+    void set_memory(const std::string& name, const std::shared_ptr<MemoryAccess>& m);
+    std::shared_ptr<MemoryAccess> memory(const std::string& name);
 
     // Skels serving this object (for events).
     void add_skel(const RR_SHARED_PTR<LuaServiceSkel>& s);
@@ -116,6 +120,7 @@ class LuaServiceObject : public RobotRaconteur::RRObject
     std::map<std::string, RR_SHARED_PTR<LuaServiceObject> > children_;
     std::map<std::string, std::shared_ptr<LuaWireMember> > wires_;
     std::map<std::string, std::shared_ptr<LuaPipeMember> > pipes_;
+    std::map<std::string, std::shared_ptr<MemoryAccess> > memories_;
     std::vector<RR_WEAK_PTR<LuaServiceSkel> > skels_;
 };
 
@@ -140,6 +145,8 @@ class LuaServiceSkel : public RobotRaconteur::ServiceSkel
                                                                     uint32_t e) RR_OVERRIDE;
     RR_INTRUSIVE_PTR<RobotRaconteur::MessageEntry> CallPipeFunction(const RR_INTRUSIVE_PTR<RobotRaconteur::MessageEntry>& m,
                                                                     uint32_t e) RR_OVERRIDE;
+    RR_INTRUSIVE_PTR<RobotRaconteur::MessageEntry> CallMemoryFunction(
+        const RR_INTRUSIVE_PTR<RobotRaconteur::MessageEntry>& m, const RR_SHARED_PTR<RobotRaconteur::Endpoint>& e) RR_OVERRIDE;
     std::string GetObjectType() RR_OVERRIDE;
 
     RR_SHARED_PTR<LuaServiceObject> object();
@@ -191,6 +198,8 @@ class Service
     ServiceWire* wireBroadcaster(const std::string& name);
     ServiceWire* wireReceiver(const std::string& name);
     ServicePipe* pipe(const std::string& name);
+    // A memory served natively from a copy of `initial` (an rr.array; its dims for multidim).
+    Memory* memory(lua_State* L, const std::string& name, rl::Arg initial);
     // Close the service (root only). Idempotent.
     void close();
 

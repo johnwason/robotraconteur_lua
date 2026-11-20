@@ -5,6 +5,7 @@
 #include "rrlua/async.hpp"
 #include "rrlua/client.hpp"
 #include "rrlua/generator.hpp"
+#include "rrlua/memory.hpp"
 #include "rrlua/marshal.hpp"
 
 #include <stdexcept>
@@ -390,6 +391,19 @@ std::shared_ptr<LuaPipeMember> LuaServiceObject::pipe(const std::string& name)
     return p;
 }
 
+void LuaServiceObject::set_memory(const std::string& name, const std::shared_ptr<MemoryAccess>& m)
+{
+    boost::mutex::scoped_lock lock(m_);
+    memories_[name] = m;
+}
+
+std::shared_ptr<MemoryAccess> LuaServiceObject::memory(const std::string& name)
+{
+    boost::mutex::scoped_lock lock(m_);
+    auto it = memories_.find(name);
+    return it == memories_.end() ? std::shared_ptr<MemoryAccess>() : it->second;
+}
+
 void LuaServiceObject::shutdown_members()
 {
     std::vector<std::shared_ptr<LuaWireMember> > w;
@@ -570,6 +584,18 @@ RR_INTRUSIVE_PTR<MessageEntry> LuaServiceSkel::CallPipeFunction(const RR_INTRUSI
     if (it == pipe_servers_.end())
         throw MemberNotFoundException("pipe member not found");
     return it->second->PipeCommand(m, e);
+}
+
+RR_INTRUSIVE_PTR<MessageEntry> LuaServiceSkel::CallMemoryFunction(const RR_INTRUSIVE_PTR<MessageEntry>& m,
+                                                                  const RR_SHARED_PTR<Endpoint>& e)
+{
+    RR_SHARED_PTR<LuaServiceObject> obj = object();
+    std::string name = m->MemberName.str().to_string();
+    RR_SHARED_PTR<MemoryDefinition> d = member<MemoryDefinition>(obj->type, name, "memory");
+    std::shared_ptr<MemoryAccess> mem = obj->memory(name);
+    if (!mem)
+        throw InvalidOperationException("memory '" + name + "' has no contents; the service sets it with svc:memory");
+    return mem->serve(m, e, shared_from_this(), name, d->Direction());
 }
 
 void LuaServiceSkel::answer(Kind kind, const RR_WEAK_PTR<ServiceSkel>& skel, const RR_INTRUSIVE_PTR<MessageElement>& value,
@@ -809,6 +835,14 @@ rl::Ret ServicePipe::tryReceivePacket(lua_State* L)
 
 int ServicePipe::available() { return p_->available(); }
 int ServicePipe::endpointCount() { return p_->endpoint_count(); }
+
+Memory* Service::memory(lua_State* L, const std::string& name, rl::Arg initial)
+{
+    RR_SHARED_PTR<MemoryDefinition> d = member<MemoryDefinition>(obj_->type, name, "memory");
+    std::shared_ptr<MemoryAccess> m = make_local_memory(L, initial.idx, d);
+    obj_->set_memory(name, m);
+    return new Memory(m);
+}
 
 void Service::close()
 {

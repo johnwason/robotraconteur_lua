@@ -426,6 +426,56 @@ t.check("deadlock detection: a callback that triggers itself fails cleanly", fun
   io.write("  nested depth ", depth, ": ", (err:gsub("\n.*", "")), "\n")
 end)
 
+t.check("memories", function()
+  local m1 = r:getMemory("m1")
+  t.eq(m1:length(), 100); t.eq(m1:type(), "double")
+  -- Python: Read(10, buf, 1, 10) into an 11-element buffer.
+  local want = V("ts1.client.m1_1a", "double")
+  local got = m1:read(11, 10)
+  for i = 1, 10 do t.eq(got[i], want[i + 1], "m1 read " .. i) end
+  -- Python: Write(20, m1_2, 2, 8).
+  local m1_2 = V("ts1.client.m1_2a", "double")
+  local part = rr.array("double", 8)
+  for i = 1, 8 do part[i] = m1_2[i + 2] end
+  m1:write(21, part)
+  local all = m1:read(1)
+  t.eq(all:numel(), 100)
+  local initial = V("ts1.m1.initial", "double")
+  for i = 1, 100 do
+    local e = (i >= 21 and i <= 28) and m1_2[i - 18] or initial[i]
+    t.eq(all[i], e, "m1 element " .. i)
+  end
+  m1:write(1, { 1.5, 2.5 }) -- a table works for array memories
+  t.eq(m1:read(1, 2)[2], 2.5)
+  m1:write(1, rr.array("double", { initial[1], initial[2] }))
+  t.raises(function() m1:read(0, 1) end, ">= 1")
+  t.raises(function() m1:write(1, rr.array("int32", { 1 })) end, "rr.array of double")
+
+  local m2 = r:getMemory("m2")
+  local d = m2:dims(); t.eq(#d, 5); t.eq(d[1], 10); t.eq(m2:length(), 100000)
+  local block = rr.multidim("double", { 10, 10, 10, 10, 10 })
+  for i = 1, block:numel() do block[i] = i * 0.25 end
+  m2:write({ 1, 1, 1, 1, 1 }, block)
+  local back = m2:read({ 1, 1, 1, 1, 1 }, { 10, 10, 10, 10, 10 })
+  t.truthy(back == block, "m2 full read back")
+  local sub = m2:read({ 3, 2, 1, 1, 1 }, { 2, 3, 1, 1, 1 })
+  t.eq(#sub:dims(), 5)
+  -- column-major: element (3,2,1,1,1) is index 3 + (2-1)*10 = 13
+  t.eq(sub[1], block[13]); t.eq(sub[2], block[14]); t.eq(sub[3], block[23])
+  local small = rr.multidim("double", { 2, 2 }, { -1, -2, -3, -4 })
+  m2:write({ 5, 5, 5, 5, 5 }, small)
+  local s2 = m2:read({ 5, 5, 5, 5, 5 }, { 2, 2, 1, 1, 1 })
+  t.eq(s2[1], -1); t.eq(s2[4], -4)
+
+  local m3 = r:getMemory("m3")
+  t.eq(m3:type(), "uint8")
+  local img = rr.multidim("uint8", { 1024, 1024 })
+  for i = 1, img:numel(), 7 do img[i] = i % 256 end
+  m3:write({ 1, 1 }, img)
+  t.truthy(m3:read({ 1, 1 }, { 1024, 1024 }) == img, "m3 1 MB read back")
+  t.raises(function() m3:read(1) end, "multidimensional")
+end)
+
 t.check("close", function()
   r:close(); r:close()
   t.raises(function() r:getProperty("d1") end, "client has been closed")

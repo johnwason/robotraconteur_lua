@@ -24,7 +24,7 @@ locally on Lua 5.4.9 and LuaJIT 2.1, 9 tests each.
 | M2.4 Connect, properties, functions, objrefs | done, pending sanitizers | TS1, TS3 and TS5 pass on both runtimes; full CI green except the two RR core sanitizer findings (see In progress) |
 | M3 Client streaming and async | done, sanitizer CI pending core fix | Events, callbacks, wires, pipes, async ops, `rr.await`, nested-wait detection; `host_sim streaming` and the large-array check pass on both runtimes |
 | M4 Server core | done, sanitizer CI pending core fix | Services with properties, functions, events, objref registry, wire broadcasters and receivers, pipes; Python client and `host_sim service` pass on both runtimes |
-| M5 Remaining parity | in progress | Generators (client and server) done; memories, subscriptions, authentication next |
+| M5 Remaining parity | in progress | Generators and numeric memories (client and server) done; subscriptions, authentication next |
 | M6 CoppeliaSim slice | human gate | Install and licensing needed |
 | M7 Tesseract integration | human gate | Confirm demand first |
 
@@ -48,6 +48,19 @@ M5 (remaining parity), started 2026-11-20. Done (M5.1, generators):
   and answered after the pump runs it (`GeneratorServerBase::EndAsyncCallNext`); it ends with
   `error(rr.StopIteration)`. The Lua generator is released once it finishes or RR drops it. Tested
   from the Lua client and RR's Python client.
-Next: memories (client and server), subscriptions (by URL; discovery if it works on loopback in
-the container), authentication, then the MATLAB coverage port and the TypeScript/Racket review.
+Done (M5.2, memories, numeric element types including complex and bool):
+- Client: `obj:getMemory(name)`; service: `svc:memory(name, initial)` copies an `rr.array`
+  (dims for a multidim memory) into a native RR memory that the core serves without Lua (D10).
+  One Lua handle for both: `type()`, `length()`, `dims()`, `read(pos[, count])` and
+  `read({pos...}, {count...})` (return a new `rr.array`), `write(pos, data)` (an `rr.array`, or
+  a table for array memories). Positions are 1-based. Locking rule: every access, from Lua or RR
+  threads, goes through RR's memory classes, which hold the memory's mutex for each read and
+  write; Lua never keeps a pointer into the memory. A client memory read or write is a single
+  blocking RR request (no pump; it never needs Lua on the other side).
+- Tested: TS1 `m1` against the test vectors as `ServiceTestClient.py` does, `m2` (5-D) and `m3`
+  (1 MB uint8) by write and read back; a Lua service's memories from the Lua and Python clients.
+- Gap: pod and namedarray memories (TS3 `pod_m1/2`, `namedarray_m1/2`) raise "not supported
+  yet"; RR's typed pod memory clients need generated types (MEX has its own raw clients).
+Next: subscriptions (by URL; discovery if it works on loopback in the container),
+authentication, then the MATLAB coverage port and the TypeScript/Racket review.
 

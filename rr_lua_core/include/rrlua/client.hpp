@@ -27,6 +27,7 @@ namespace rl
 {
 
 class Generator;
+class Memory;
 
 // A ServiceStub for any object type, driven by its ServiceEntryDefinition.
 class DynamicStub : public virtual RobotRaconteur::ServiceStub
@@ -152,6 +153,9 @@ class Client
     int async_get_property(lua_State* L);  // obj:asyncGetProperty(handler, name)
     int async_set_property(lua_State* L);  // obj:asyncSetProperty(handler, name, value)
     int async_call_function(lua_State* L); // obj:asyncCallFunction(handler, name, ...)
+
+    // Memories (each read or write is one RR request).
+    Memory* getMemory(const std::string& name);
 
     // Wires and pipes (waiting with the pump).
     WireConnection* connectWire(lua_State* L, const std::string& name);

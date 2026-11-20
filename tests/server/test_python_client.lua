@@ -68,6 +68,8 @@ svc:addObjRef("kids", 7, "Child", child(7))
 local bcast = svc:wireBroadcaster("state")
 local recv = svc:wireReceiver("command")
 local pipe = svc:pipe("frames")
+buf = svc:memory("buf", rr.array("double", 10))
+grid = svc:memory("grid", rr.multidim("int32", { 3, 4 }))
 
 local out = os.tmpname()
 local done = out .. ".done"
@@ -104,7 +106,7 @@ io.write(log)
 
 t.check("the Python client passed every check", function()
   t.eq(status, "0", "python exit status")
-  for _, what in ipairs({ "properties", "functions", "events", "objrefs", "generators", "wires", "pipes", "done" }) do
+  for _, what in ipairs({ "properties", "functions", "events", "objrefs", "generators", "memories", "wires", "pipes", "done" }) do
     t.truthy(log:find("ok " .. what, 1, true), "python check " .. what)
   end
 end)
@@ -113,6 +115,9 @@ t.check("values the Python client sent", function()
   local ok, v = recv:tryGetInValue()
   t.eq(ok, true); t.eq(v[1], 7); t.eq(v[2], 8)
   t.eq(echoed, 1)
+  t.eq(buf:read(4, 1)[1], 2.5)
+  local gr = grid:read({ 1, 1 }, { 2, 2 })
+  t.eq(gr[1], 5); t.eq(gr[2], 7); t.eq(gr[3], 6)
 end)
 
 svc:close()
