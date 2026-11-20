@@ -52,10 +52,12 @@ Next, in order:
    `ServiceTestClient3.py`, skipping streaming members (M3). Exception subnames and params are not
    exposed yet (Lua errors are strings).
 3. Done: `host_sim connection` closes states with live connections and objrefs (3 cycles) against
-   `librobotraconteur_test_server_lib`, and the service keeps working. The `IntraTransport` check
-   moved to M4 (see "Decisions and plan changes").
+   `librobotraconteur_test_server_lib`, and the service keeps working. Only TCP transport testing
+   is required (see "Decisions and plan changes").
 4. Full `scripts/remote-ci.sh` run 44707216414 (at `a9f1d18`): secret scan and `verify` green;
-   **both sanitizer jobs fail. Fix these first:**
+   **both sanitizer jobs fail.** The project owner is fixing the errors in RR core in a separate
+   session (2026-11-20); rerun the full CI once that core fix is pinned, and recheck the leak below
+   for any part that is the binding's own. Findings:
    - **ASan/LSan, `host_sim connection`:** 1,433,777 bytes in 8,364 allocations leaked, all
      indirect (a cycle). The roots include service definitions parsed by `rl::StubFactory`
      (`client.cpp:69`, from `DynamicStubFactory::CreateServiceFactories` during
@@ -81,6 +83,12 @@ None.
 ## Decisions and plan changes
 
 Record the date, the evidence, and what changed.
+
+- 2026-11-20: Only TCP transport testing is required (project owner). The `IntraTransport` two-node
+  check is dropped from M4; M4 instead checks a Lua client and a Lua service in separate nodes over
+  TCP. Owned nodes still register the local and intra client transports, untested.
+- 2026-11-20: The RR core errors behind the M2 sanitizer findings are being fixed by the project
+  owner in a separate session; this session continues the remaining M2 client work meanwhile.
 
 - 2026-11-20: Moved the M2 acceptance check "two nodes in one process talk over `IntraTransport`" to
   M4. It needs a service on the binding's own copy of RR core in the same process: RR's

@@ -507,7 +507,7 @@ numbers do not change.
   with expected values read from the core's `test/data/test_vectors.bin` (LFSR where the C++ tests
   still use it), on both runtimes; `host_sim` closes a state with a live connection and does
   not crash; `verify-sanitizers.sh` runs clean or remaining reports are explained in `PROGRESS.md`.
-  (The `IntraTransport` two-node check moved to M4, which provides the in-process service it needs.)
+  Transport tests use TCP only.
 
 ### M3: Client streaming and async
 Events, callbacks, wires, pipes, async calls, `rr.await`, deadlock detection.
@@ -519,8 +519,8 @@ Start server transports, register service types and services, properties, functi
 registry, wire and pipe broadcasters, wire receivers.
 - **Accept:** a Python RR client exercises a Lua service for every member kind above; a service
   survives its `lua_State` being closed and recreated in `host_sim`; closing a state with connected
-  clients does not crash; two nodes in one process talk over `IntraTransport` (a Lua service and a
-  Lua client), and shutting one down or closing its state leaves the other working.
+  clients does not crash; a Lua client and a Lua service in separate nodes talk over TCP, and
+  shutting one down or closing its state leaves the other working. Transport tests use TCP only.
 
 ### M5: Remaining parity
 Generators, memories (client and server), subscriptions and discovery, authentication.
