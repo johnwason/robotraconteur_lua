@@ -1,13 +1,15 @@
 -- Client tests against RR core's C++ test server, TestService3 (RobotRaconteurTestService2).
 -- Ported from RR core's test/python/RobotRaconteurTest/ServiceTestClient2.py (enums, complex,
--- bools, exceptions). Pods and namedarrays need the LFSR fill/verify port (see PROGRESS.md).
+-- bools, exceptions, pods, namedarrays). The server checks every value we send.
 local t = require("testutil")
 local rr = require("robotraconteur")
 local st = require("servicetest")
+local seq = require("seqgen")
 
 io.write("runtime: ", jit and jit.version or _VERSION, "\n")
 
 local V, same = st.vector, st.same
+seq.init(st.vector)
 
 -- A complex array from a vector of interleaved real and imaginary parts.
 local function cvec(name, ctype, rtype, dims_name)
@@ -68,6 +70,50 @@ t.check("exceptions carry the RR error name and message", function()
   t.raises(function() r:callFunction("test_exception_params1") end, "RobotRaconteur.InvalidOperation: test error")
   t.raises(function() r:callFunction("test_exception_params2") end,
     "com.robotraconteur.testing.TestService3.test_exception4: test error2")
+end)
+
+t.check("pods", function()
+  seq.verify(seq.verify_testpod1, r:getProperty("testpod1_prop"), 563921043)
+  r:setProperty("testpod1_prop", seq.fill_testpod1(85932659))
+  seq.verify(seq.verify_testpod1, r:callFunction("testpod1_func2"), 95836295)
+  r:callFunction("testpod1_func1", seq.fill_testpod1(29546592))
+  -- The server rejects a pod filled from the wrong seed.
+  t.raises(function() r:setProperty("testpod1_prop", seq.fill_testpod1(85932658)) end)
+end)
+
+t.check("teststruct3", function()
+  seq.verify(seq.verify_teststruct3, r:getProperty("teststruct3_prop"), 16483675)
+  r:setProperty("teststruct3_prop", seq.fill_teststruct3(858362))
+  local bad = seq.fill_teststruct3(858362)
+  bad.t1.translation.z = bad.t1.translation.z + 1
+  t.raises(function() r:setProperty("teststruct3_prop", bad) end)
+  -- The Lua verifier itself catches a wrong seed.
+  t.raises(function() seq.verify(seq.verify_teststruct3, r:getProperty("teststruct3_prop"), 16483676) end,
+    "mismatches")
+end)
+
+t.check("namedarrays", function()
+  r:setProperty("testnamedarray1", seq.fill_transform(3956378).translation)
+  local a1 = seq.fill_transform(74637)
+  a1.translation = r:getProperty("testnamedarray1")
+  seq.verify(seq.verify_transform, a1, 74637)
+  r:setProperty("testnamedarray2", seq.fill_transform(827635))
+  seq.verify(seq.verify_transform, r:getProperty("testnamedarray2"), 1294)
+  r:setProperty("testnamedarray3", seq.fill_transform_array(6, 19274))
+  seq.verify(seq.verify_transform_array, r:getProperty("testnamedarray3"), 8, 837512)
+  r:setProperty("testnamedarray4", seq.fill_transform_multidimarray(5, 2, 6385))
+  seq.verify(seq.verify_transform_multidimarray, r:getProperty("testnamedarray4"), 7, 2, 66134)
+  r:setProperty("testnamedarray5", seq.fill_transform_multidimarray(3, 2, 7732))
+  seq.verify(seq.verify_transform_multidimarray, r:getProperty("testnamedarray5"), 3, 2, 773142)
+  t.raises(function() r:setProperty("testnamedarray4", seq.fill_transform_multidimarray(5, 2, 6386)) end)
+  t.raises(function()
+    local m = seq.fill_transform_multidimarray(5, 2, 6385); m.dims = { 2, 5 }
+    r:setProperty("testnamedarray4", m)
+  end)
+  t.raises(function()
+    local m = seq.fill_transform_multidimarray(5, 2, 6385); m.dims = nil
+    r:setProperty("testnamedarray4", m)
+  end, "needs a dims field")
 end)
 
 r:close()

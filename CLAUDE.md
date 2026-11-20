@@ -316,7 +316,7 @@ state:setOutValue(read_state())
 | complex scalar | `{ real = x, imag = y }` (a plain number is accepted on input) |
 | Numeric array, multidimarray | `rr.array` typed userdata with dims, column-major, 1-based; tables accepted on input. Complex elements read as `{real, imag}`. |
 | string | string (UTF-8) |
-| struct, pod, namedarray | table of fields; arrays of pods or namedarrays are 1-based lists of tables |
+| struct, pod, namedarray | table of fields; arrays of pods or namedarrays are 1-based lists of tables; multidimensional arrays of them are such lists in column-major order with a `dims` field, `{dims = {2, 3}, p1, ..., p6}` |
 | list | 1-based table; null entries are the `rr.null` sentinel |
 | map | table, keys unchanged |
 | enum | integer; a value name (string) is accepted on input |

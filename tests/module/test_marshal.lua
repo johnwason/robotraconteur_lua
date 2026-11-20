@@ -213,4 +213,24 @@ t.check("varvalue: tagged, detected, and received numbers as arrays", function()
   t.eq(tostring(rr.null), "rr.null")
 end)
 
+t.check("multidim arrays of pods and namedarrays: column-major lists with dims", function()
+  local pts = { dims = { 2, 3 } }
+  for i = 1, 6 do pts[i] = { x = i, y = -i } end
+  local back = rt("Point[*]", pts)
+  t.eq(#back, 6); t.eq(back.dims[1], 2); t.eq(back.dims[2], 3); t.eq(back[5].y, -5)
+  t.eq(#rt("Point[2,3]", pts), 6)
+  t.raises(function() rt("Point[3,2]", pts) end, "dims do not match")
+  local vs = { dims = { 1, 2 }, { a = 1, b = 2 }, { a = 3, b = 4 } }
+  local vb = rt("Vec2[*]", vs)
+  t.eq(vb.dims[2], 2); t.eq(vb[2].b, 4)
+  t.raises(function() rt("Vec2[*]", { { a = 1, b = 2 } }) end, "needs a dims field")
+  t.raises(function() rt("Vec2[*]", { dims = { 2, 2 }, { a = 1, b = 2 } }) end, "expected 4 entries")
+  t.raises(function() rt("Vec2[*]", { dims = { 1.5 }, { a = 1, b = 2 } }) end, "non%-negative integers")
+  local empty = rt("Point[*]", { dims = { 0, 4 } })
+  t.eq(#empty, 0); t.eq(empty.dims[2], 4)
+  -- Inside a varvalue, the wire type carries the dims.
+  local m = rt("varvalue", rr.varvalue("experimental.lua_marshal.Point[*]", pts))
+  t.eq(m.dims[2], 3); t.eq(m[6].x, 6)
+end)
+
 t.finish()

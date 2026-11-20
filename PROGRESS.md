@@ -46,10 +46,10 @@ vector reader (`rr._testVector`), and TestService1 properties (all numeric types
 Next, in order:
 1. Done: TestService1 properties, functions, objrefs, including the `o6` varobject swaps and a
    TestService2 object pulled on demand.
-2. TestService3: enums, complex, bools and exceptions done (`test_ts3.lua`). Left: pods and
-   namedarrays, which need a Lua port of the LFSR fill/verify helpers in
-   `test/python/RobotRaconteurTest/service_test_util.py` (`ServiceTest2_fill_testpod1`, ...) and
-   multidim namedarray arrays in the marshaller (`testnamedarray4/5`); then TestService5 from
+2. Done: TestService3 enums, complex, bools, exceptions, pods, `teststruct3` (every pod and
+   namedarray shape, in fields, lists and varvalues) and namedarrays 1 to 5 (`test_ts3.lua`). The
+   fill/verify helpers are ported to `tests/lua/seqgen.lua`; the server rejects a single changed
+   value. Multidim pod and namedarray arrays are lists with a `dims` field. Left: TestService5 from
    `ServiceTestClient3.py`, skipping streaming members (M3). Exception subnames and params are not
    exposed yet (Lua errors are strings).
 3. Done: `host_sim connection` closes states with live connections and objrefs (3 cycles) against

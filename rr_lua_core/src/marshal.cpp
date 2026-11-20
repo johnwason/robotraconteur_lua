@@ -13,6 +13,7 @@
 #include <boost/shared_array.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <map>
 #include <sstream>
@@ -151,10 +152,17 @@ class Packer
                 element->SetData(pack_enum(idx, RR_STATIC_POINTER_CAST<EnumDefinition>(nt)));
                 return element;
             case DataTypes_pod_t:
-                element->SetData(pack_pods(idx, type, as_entry(nt, DataTypes_pod_t, "pod")));
+                if (type->ArrayType == DataTypes_ArrayTypes_multidimarray)
+                    element->SetData(pack_composite_multidim(idx, type, as_entry(nt, DataTypes_pod_t, "pod"), true));
+                else
+                    element->SetData(pack_pods(idx, type, as_entry(nt, DataTypes_pod_t, "pod")));
                 return element;
             case DataTypes_namedarray_t:
-                element->SetData(pack_namedarrays(idx, type, as_entry(nt, DataTypes_namedarray_t, "namedarray")));
+                if (type->ArrayType == DataTypes_ArrayTypes_multidimarray)
+                    element->SetData(
+                        pack_composite_multidim(idx, type, as_entry(nt, DataTypes_namedarray_t, "namedarray"), false));
+                else
+                    element->SetData(pack_namedarrays(idx, type, as_entry(nt, DataTypes_namedarray_t, "namedarray")));
                 return element;
             default:
                 throw DataTypeException("unsupported named type " + nt->ResolveQualifiedName());
@@ -564,11 +572,67 @@ class Packer
         return ScalarToRRArray<int32_t>(v);
     }
 
+    // A multidimensional array of pods or namedarrays: a list of tables in column-major order with
+    // a `dims` field, for example {dims = {2, 3}, p11, p21, p12, ...}.
+    RR_INTRUSIVE_PTR<MessageElementNestedElementList> pack_composite_multidim(
+        int idx, const RR_SHARED_PTR<TypeDefinition>& type, const RR_SHARED_PTR<ServiceEntryDefinition>& def,
+        bool pod)
+    {
+        const char* what = pod ? "pod multidimarray" : "namedarray multidimarray";
+        require_table(idx, what);
+        lua_pushstring(L_, "dims");
+        lua_rawget(L_, idx);
+        if (!lua_istable(L_, -1))
+            fail(std::string(what) + " needs a dims field (a list of dimensions)");
+        int dt = lua_gettop(L_);
+        size_t nd = raw_len(L_, dt);
+        if (nd == 0)
+            fail("dims must not be empty");
+        RR_INTRUSIVE_PTR<RRArray<uint32_t> > dims = AllocateRRArray<uint32_t>(nd);
+        uint64_t total = 1;
+        for (size_t i = 0; i < nd; ++i)
+        {
+            lua_rawgeti(L_, dt, static_cast<int>(i + 1));
+            // lua_tonumber, not lua_tointegerx: compat-5.3's version on LuaJIT truncates 1.5 to 1.
+            bool isnum = lua_type(L_, -1) == LUA_TNUMBER;
+            double d = isnum ? static_cast<double>(lua_tonumber(L_, -1)) : -1.0;
+            lua_pop(L_, 1);
+            if (!isnum || !(d >= 0) || d != std::floor(d) || d > static_cast<double>(UINT32_MAX))
+                fail("dims entries must be non-negative integers");
+            (*dims)[i] = static_cast<uint32_t>(d);
+            total *= static_cast<uint64_t>(d);
+            if (total > static_cast<uint64_t>(INT32_MAX))
+                fail("dims are too large");
+        }
+        lua_pop(L_, 1);
+        if (!type->ArrayLength.empty())
+        {
+            bool same = type->ArrayLength.size() == nd;
+            for (size_t i = 0; same && i < nd; ++i)
+                same = static_cast<uint32_t>(type->ArrayLength[i]) == (*dims)[i];
+            if (!same)
+                fail("dims do not match " + type->ToString());
+        }
+        if (raw_len(L_, idx) != total)
+            fail("expected " + std::to_string(total) + " entries for the given dims, got " +
+                 std::to_string(raw_len(L_, idx)));
+        RR_SHARED_PTR<TypeDefinition> flat = type->Clone();
+        flat->ArrayType = DataTypes_ArrayTypes_array;
+        flat->ArrayLength.clear();
+        flat->ArrayVarLength = true;
+        std::string typestr = def->ResolveQualifiedName();
+        RR_INTRUSIVE_PTR<MessageElementNestedElementList> arr =
+            pod ? pack_pods(idx, flat, def) : pack_namedarrays(idx, flat, def);
+        std::vector<RR_INTRUSIVE_PTR<MessageElement> > v;
+        v.push_back(CreateMessageElement("dims", dims));
+        v.push_back(CreateMessageElement("array", arr));
+        return CreateMessageElementNestedElementList(
+            pod ? DataTypes_pod_multidimarray_t : DataTypes_namedarray_multidimarray_t, typestr, RR_MOVE(v));
+    }
+
     // Number of pods/namedarrays given at idx and whether it is a single table.
     size_t composite_count(int idx, const RR_SHARED_PTR<TypeDefinition>& type, const char* what)
     {
-        if (type->ArrayType == DataTypes_ArrayTypes_multidimarray)
-            fail(std::string("multidimensional arrays of ") + what + "s are not supported yet");
         require_table(idx, what);
         if (type->ArrayType == DataTypes_ArrayTypes_none)
             return 1;
@@ -827,7 +891,8 @@ class Unpacker
             return;
         case DataTypes_pod_multidimarray_t:
         case DataTypes_namedarray_multidimarray_t:
-            throw DataTypeException("multidimensional arrays of pods and namedarrays are not supported yet");
+            unpack_composite_multidim(el->CastDataToNestedList(wt), wt == DataTypes_pod_multidimarray_t);
+            return;
         case DataTypes_string_t: {
             RR_INTRUSIVE_PTR<RRArray<char> > s = el->CastData<RRArray<char> >();
             lua_pushlstring(L_, s ? s->data() : "", s ? s->size() : 0);
@@ -963,6 +1028,49 @@ class Unpacker
                type->ArrayType == DataTypes_ArrayTypes_none;
     }
 
+    void unpack_composite_multidim(const RR_INTRUSIVE_PTR<MessageElementNestedElementList>& l, bool pod)
+    {
+        RR_INTRUSIVE_PTR<MessageElement> de = MessageElement::FindElement(l->Elements, "dims");
+        RR_INTRUSIVE_PTR<MessageElement> ae = MessageElement::FindElement(l->Elements, "array");
+        RR_INTRUSIVE_PTR<RRArray<uint32_t> > d = de->CastData<RRArray<uint32_t> >();
+        if (!d || d->size() == 0)
+            throw DataTypeException("invalid multidimarray dims");
+        uint64_t total = 1;
+        for (size_t i = 0; i < d->size(); ++i)
+            total *= (*d)[i];
+        if (pod)
+            unpack_pods(ae, RR_SHARED_PTR<TypeDefinition>());
+        else
+            unpack_namedarrays(ae, RR_SHARED_PTR<TypeDefinition>());
+        if (raw_len(L_, -1) != total)
+            throw DataTypeException("multidimarray dims do not match its data");
+        set_dims_field(d->data(), d->size());
+    }
+
+    // Set t.dims = {d1, d2, ...} on the table at the top of the stack.
+    void set_dims_field(const uint32_t* d, size_t nd)
+    {
+        need(L_, 4);
+        lua_pushstring(L_, "dims");
+        lua_createtable(L_, static_cast<int>(nd), 0);
+        for (size_t i = 0; i < nd; ++i)
+        {
+            lua_pushinteger(L_, static_cast<lua_Integer>(d[i]));
+            lua_rawseti(L_, -2, static_cast<int>(i + 1));
+        }
+        lua_rawset(L_, -3);
+    }
+
+    // Fixed multidim pod or namedarray fields of a pod travel flattened; give them their dims.
+    void add_declared_dims(const RR_SHARED_PTR<TypeDefinition>& type, size_t n)
+    {
+        if (!type || type->ArrayType != DataTypes_ArrayTypes_multidimarray || type->ArrayLength.empty() ||
+            product(type->ArrayLength) != n)
+            return;
+        std::vector<uint32_t> d(type->ArrayLength.begin(), type->ArrayLength.end());
+        set_dims_field(d.data(), d.size());
+    }
+
     void unpack_pods(const RR_INTRUSIVE_PTR<MessageElement>& el, const RR_SHARED_PTR<TypeDefinition>& type)
     {
         RR_INTRUSIVE_PTR<MessageElementNestedElementList> l = el->CastDataToNestedList(DataTypes_pod_array_t);
@@ -981,6 +1089,7 @@ class Unpacker
             unpack_pod(l->Elements[i], def);
             lua_rawseti(L_, t, static_cast<int>(i + 1));
         }
+        add_declared_dims(type, l->Elements.size());
     }
 
     void unpack_pod(const RR_INTRUSIVE_PTR<MessageElement>& el, const RR_SHARED_PTR<ServiceEntryDefinition>& def)
@@ -1028,6 +1137,7 @@ class Unpacker
             read_namedarray(def, info.get<0>(), base, off);
             lua_rawseti(L_, t, static_cast<int>(i + 1));
         }
+        add_declared_dims(type, n);
     }
 
     void read_namedarray(const RR_SHARED_PTR<ServiceEntryDefinition>& def, DataTypes et, const char* base, size_t& off)
