@@ -7,6 +7,7 @@
 
 %{
 #include "rrlua/module.hpp"
+#include "rrlua/array.hpp"
 %}
 
 namespace rl
@@ -36,6 +37,9 @@ int _queueSize(lua_State* L);
 }
 
 %native(step) int rl_step(lua_State* L);
+%native(array) int rl_array_new(lua_State* L);
+%native(multidim) int rl_multidim_new(lua_State* L);
+%native(isarray) int rl_isarray(lua_State* L);
 
 %{
 namespace rl

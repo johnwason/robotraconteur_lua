@@ -21,7 +21,7 @@ pushes.
 | M1 Numerics | removed | Dropped from scope 2026-11-11; see "Decisions and plan changes" |
 | M2.1 Dispatch queue, `rr.step` | in progress | Nodes, default node, borrowed-node C++ API, per-state queue, `rr.step(budget)`; Lua tests pass on both runtimes. Teardown with live threads is tested in M2.2 `host_sim` |
 | M2.2 `host_sim` harness | in progress | `tests/host_sim` links the binding statically; scenarios `states` (close and recreate a state mid-run while threads post) and `borrowed` pass. Live-connection scenario comes with M2.4 |
-| M2.3 `rr.array`, marshalling | not started | |
+| M2.3 `rr.array`, marshalling | in progress | `rr.array`, `rr.multidim`, `rr.isarray` done and tested on both runtimes; marshalling (MessageElement pack/unpack from service definitions) next |
 | M2.4 Connect, properties, functions, objrefs | not started | |
 | M3 Client streaming and async | not started | |
 | M4 Server core | not started | |
@@ -48,6 +48,15 @@ None.
 ## Decisions and plan changes
 
 Record the date, the evidence, and what changed.
+
+- 2026-11-20: Settled the open type mapping rows (M2) after comparing the TypeScript value types
+  guide and the Racket README. Same as TypeScript: complex as `{real, imag}`, pods and namedarrays as
+  plain tables of fields (lists of tables for arrays), exact conversions, received varvalue numbers
+  always arrays, strings and typed arrays detected for varvalue. Same as Racket: enum names accepted
+  on input. Differs: 64-bit integers Lua cannot hold come back as a 1-element `rr.array` box instead of
+  a bigint, because Lua has no bigint type and LuaJIT numbers are doubles; complex arrays are
+  `rr.array` with `{real, imag}` elements rather than interleaved real arrays. "Aim for no copy" is
+  not met for pods and namedarrays; recorded under Ideas.
 
 - 2026-11-20: All CI runs in `johnwason/github-actions-scratch`, at the project owner's direction
   ("use the scratch repo for all ci and continue committing at your discretion"). Renamed
@@ -194,6 +203,8 @@ Out of scope for now. Do not act on these without a plan change.
 - Transparent `__index` proxy written in pure Lua on top of the explicit API.
 - LuaJIT FFI paths for very fast array access.
 - Use the TypeScript (Node.js) service and the Racket client as extra interoperability peers in CI.
+- Pass arrays of pods and namedarrays without a copy, e.g. a namedarray array as an `rr.array` of its
+  element type with an extra leading dimension.
 
 ## Session log
 

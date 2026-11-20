@@ -311,14 +311,21 @@ state:setOutValue(read_state())
 
 | RR type | Lua |
 |---|---|
-| Numeric scalar | number (integer subtype on 5.3+). `int64`/`uint64` box on 5.1/LuaJIT when not exactly representable. |
-| Numeric array, multidimarray | `rr.array` typed userdata with dims; tables accepted on input |
+| Numeric scalar | number (integer subtype on 5.3+). `int64`/`uint64` that Lua cannot hold exactly (beyond 2^53 on LuaJIT; `uint64` above `math.maxinteger` on 5.3+) come back as a 1-element `rr.array` box, which is accepted wherever an integer is. |
+| bool | boolean |
+| complex scalar | `{ real = x, imag = y }` (a plain number is accepted on input) |
+| Numeric array, multidimarray | `rr.array` typed userdata with dims, column-major, 1-based; tables accepted on input. Complex elements read as `{real, imag}`. |
 | string | string (UTF-8) |
-| struct | table of fields |
+| struct, pod, namedarray | table of fields; arrays of pods or namedarrays are 1-based lists of tables |
 | list | 1-based table; null entries are the `rr.null` sentinel |
 | map | table, keys unchanged |
-| varvalue | Outgoing requires `rr.varvalue("int32[]", x)`. Declared types are coerced from the service definition. |
-| pod, namedarray, complex | Decide in M2 and record it; aim for no copy where practical. |
+| enum | integer; a value name (string) is accepted on input |
+| varvalue | Outgoing requires `rr.varvalue("int32[]", x)` except for strings and `rr.array`, whose type is known. Numbers in a received varvalue are always `rr.array` (the wire does not distinguish a scalar). Declared types are coerced from the service definition. |
+
+Conversions into a declared type are exact: fractional values for integer types, values out of range
+and `NaN` for integer types are rejected with a Lua error, never rounded, wrapped or truncated (as in
+the TypeScript client). Pods and namedarrays are copied through tables; passing arrays of them without
+a copy is an idea for later, not part of M2.
 
 `nil` cannot be stored in tables and an empty table is ambiguous between list and map. Declared types
 resolve this from the service definition. `varvalue` needs the explicit tag.
