@@ -129,5 +129,13 @@ in the pinned `robotraconteur_typescript`, `robotraconteur_typescript_node` and
   IPv6 zones); implementation-internal unit tests (packing, messages, URL selection); external
   example interop needing packages that are not pinned.
 M5 acceptance: the MATLAB coverage is ported and the TypeScript/Racket review is done, with the
-gaps above; a full sanitizer CI run is next.
+gaps above. Full CI run 44818417615 (at `dfb1389`): secret scan and `verify` green; sanitizers
+show the known RR core findings (the connection and streaming leaks unchanged, `host_sim service`
+82,463 bytes with the same signature, TSan's lock-order inversion) plus one new RR core leak:
+- ASan, `server.lua_client`, 898 bytes, all indirect: a `findServiceByType` that finds nothing
+  completes before its timeout timer fires; `Discovery_findservicebytype` keeps that `WallTimer`
+  (whose handler holds the find object and the binding's completion) and the node shuts down
+  before the timer is released. Same family as the core's late-timer leaks after shutdown
+  (`docs/upstream-proposals/threadpool-shutdown-pending-handlers.md`); the binding's part is only
+  the completion handler the timer holds. Reported for the core fix, not suppressed.
 
