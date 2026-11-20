@@ -21,9 +21,9 @@ Differences from the Python originals:
   Python version. `robot_client_trajectory.lua` takes `abb` or `ur` first, as the original does.
 - The endless loops (`jog_freespace`, `position_command`) take an optional run time in
   seconds as a second argument; without it they run until interrupted.
-- Enum values are given by name where the original looks them up with `RRN.GetConstants`
-  (`c:setProperty("command_mode", "halt")`); `c:getEnum(name)` returns an enum's values when a
-  script needs to compare them.
+- `c:getConstants(service)` and `c:newStructure(type)` stand in for `RRN.GetConstants` and
+  `RRN.GetStructureType(...)()`. Enum values can also be given by name
+  (`c:setProperty("command_mode", "halt")`).
 - Lua has no OpenCV, so the camera examples save images instead of displaying them: raw frames
   as PPM or PGM, compressed frames as the PNG or JPEG bytes they arrive in (`image_util.lua`).
   The streaming examples run for a few seconds (second argument) and save the newest frame.

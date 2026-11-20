@@ -199,6 +199,9 @@ class Client
     std::string getType();
     bool isRoot();
     rl::Ret getEnum(lua_State* L, const std::string& qualified_name);
+    rl::Ret newStructure(lua_State* L, const std::string& type_name);
+    rl::Ret getConstants(lua_State* L);
+    rl::Ret getConstants(lua_State* L, const std::string& service_name);
     void close(lua_State* L);
     long long addEventListener(lua_State* L, const std::string& name, rl::Arg fn);
     bool removeEventListener(lua_State* L, long long id);

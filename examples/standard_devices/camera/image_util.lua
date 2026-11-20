@@ -3,7 +3,7 @@
 local M = {}
 
 -- Save a com.robotraconteur.image.Image (raw pixels) as a PPM (color) or PGM (mono) file.
--- encodings is cam:getEnum("com.robotraconteur.image.ImageEncoding").
+-- encodings is cam:getConstants("com.robotraconteur.image").ImageEncoding.
 function M.save_image(img, path, encodings)
   local info = img.image_info
   local w, h, step = info.width, info.height, info.step

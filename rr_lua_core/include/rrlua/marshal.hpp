@@ -37,6 +37,20 @@ RR_INTRUSIVE_PTR<RobotRaconteur::MessageElement> pack_element(
 void unpack_element(lua_State* L, const RR_INTRUSIVE_PTR<RobotRaconteur::MessageElement>& element,
                     const RR_SHARED_PTR<RobotRaconteur::TypeDefinition>& type, const MarshalContext& ctx);
 
+// The default value of a field of this type, as Python's NewStructure gives it: 0 (false for
+// bool, {real=0, imag=0} for complex), "" for strings, a zero-filled rr.array (empty if
+// variable length), {} for lists and maps, a table of defaults for a pod or namedarray (lists
+// of them for arrays, with `dims` for multidim), nil for a nested struct or varvalue, 0 for an
+// enum. Pushes exactly one value.
+void push_default(lua_State* L, const RR_SHARED_PTR<RobotRaconteur::TypeDefinition>& type, const MarshalContext& ctx);
+// A table of every field of a struct, pod or namedarray at its default.
+void push_default_entry(lua_State* L, const RR_SHARED_PTR<RobotRaconteur::ServiceEntryDefinition>& def,
+                        const MarshalContext& ctx);
+// The constants of a service definition, like Python's RRN.GetConstants: service constants by
+// name, a table of constants per object or struct that has any, and every enum as
+// {name = value}. Struct constants are tables of the constants they refer to.
+void push_constants(lua_State* L, const RR_SHARED_PTR<RobotRaconteur::ServiceDefinition>& def);
+
 // rr.null: the sentinel for null entries in lists and maps.
 void push_null(lua_State* L);
 bool is_null(lua_State* L, int idx);

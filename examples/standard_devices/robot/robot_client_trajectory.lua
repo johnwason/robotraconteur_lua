@@ -38,21 +38,19 @@ local state_w = c:connectWire("robot_state")
 while not state_w:inValueValid() do rr.sleep(0.01) end
 local j_start = state_w:getInValue().joint_position
 
--- A JointTrajectoryWaypoint (unused fields left empty or at their zero value)
+-- New JointTrajectoryWaypoint and JointTrajectory structures, every field at its default
 local function waypoint(joint_position, time_from_start)
-  return {
-    joint_position = joint_position,
-    joint_velocity = rr.array("double", 0),
-    position_tolerance = rr.array("double", 0),
-    velocity_tolerance = rr.array("double", 0),
-    interpolation_mode = 0,
-    waypoint_type = 0,
-    time_from_start = time_from_start,
-  }
+  local wp = c:newStructure("com.robotraconteur.robotics.trajectory.JointTrajectoryWaypoint")
+  wp.joint_position = joint_position
+  wp.time_from_start = time_from_start
+  return wp
 end
 
 local function trajectory(waypoints)
-  return { joint_names = joint_names, joint_units = {}, waypoints = waypoints, extended = {} }
+  local traj = c:newStructure("com.robotraconteur.robotics.trajectory.JointTrajectory")
+  traj.joint_names = joint_names
+  traj.waypoints = waypoints
+  return traj
 end
 
 -- Build waypoints that move the robot to j_end in 10 seconds

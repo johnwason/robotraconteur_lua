@@ -15,7 +15,7 @@ local out = arg[3] or "frame"
 
 -- Connect to the camera
 local cam = rr.connectService(url)
-local encodings = cam:getEnum("com.robotraconteur.image.ImageEncoding")
+local encodings = cam:getConstants("com.robotraconteur.image").ImageEncoding
 
 -- Connect the pipe to get the pipe endpoint p
 local p = cam:connectPipe("preview_stream")

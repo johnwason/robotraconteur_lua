@@ -614,6 +614,14 @@ t.check("event listeners: every listener runs, the first error is raised", funct
   t.eq(r:callFunction("meaning_of_life"), 42)
 end)
 
+t.check("newStructure: a struct with every field at its default", function()
+  local s = r:newStructure("teststruct1")
+  t.eq(s.str2, ""); t.eq(s.dat1:numel(), 0); t.eq(s.struct1, nil)
+  t.eq(type(s.vec3), "table"); t.eq(next(s.vec3), nil)
+  local s2 = r:newStructure("com.robotraconteur.testing.TestService1.teststruct2")
+  t.eq(s2.mydat:type(), "double")
+end)
+
 t.check("close", function()
   r:close(); r:close()
   t.raises(function() r:getProperty("d1") end, "client has been closed")

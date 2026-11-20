@@ -620,6 +620,55 @@ Client* Client::getObjRef(lua_State* L, const std::string& name, rl::Arg index)
 
 std::string Client::getType() { return stub()->RRType(); }
 
+namespace
+{
+std::string qualify(const RR_SHARED_PTR<DynamicStub>& s, const std::string& name)
+{
+    if (name.find('.') != std::string::npos)
+        return name;
+    RR_SHARED_PTR<ServiceDefinition> sd = s->objtype->ServiceDefinition_.lock();
+    return sd ? sd->Name + "." + name : name;
+}
+} // namespace
+
+rl::Ret Client::newStructure(lua_State* L, const std::string& type_name)
+{
+    RR_SHARED_PTR<DynamicStub> s = stub();
+    MarshalContext ctx = s->marshal_context();
+    RR_SHARED_PTR<ServiceEntryDefinition> def =
+        RR_DYNAMIC_POINTER_CAST<ServiceEntryDefinition>(ctx.resolve_name(qualify(s, type_name)));
+    if (!def || def->EntryType == DataTypes_object_t)
+        throw InvalidArgumentException("'" + type_name + "' is not a struct, pod or namedarray");
+    push_default_entry(L, def, ctx);
+    return {1};
+}
+
+rl::Ret Client::getConstants(lua_State* L)
+{
+    RR_SHARED_PTR<DynamicStub> s = stub();
+    RR_SHARED_PTR<ServiceDefinition> sd = s->objtype->ServiceDefinition_.lock();
+    if (!sd)
+        throw InvalidOperationException("the service definition was released");
+    push_constants(L, sd);
+    return {1};
+}
+
+rl::Ret Client::getConstants(lua_State* L, const std::string& service_name)
+{
+    RR_SHARED_PTR<DynamicStub> s = stub();
+    RR_SHARED_PTR<ServiceFactory> f;
+    try
+    {
+        f = s->GetContext()->GetPulledServiceType(service_name);
+    }
+    catch (const std::exception&)
+    {
+        f = s->RRGetNode()->GetServiceType(service_name);
+    }
+    push_constants(L, f->ServiceDef());
+    return {1};
+}
+
 rl::Ret Client::getEnum(lua_State* L, const std::string& qualified_name)
 {
     RR_SHARED_PTR<DynamicStub> s = stub();

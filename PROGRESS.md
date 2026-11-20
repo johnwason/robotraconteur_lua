@@ -50,4 +50,12 @@ pixels and PNG bytes); it passes on both runtimes. Small API additions the examp
 `rr.connectService(url[, options])` (default node, as in CLAUDE.md's target API),
 `c:getEnum(name)` (an enum's values; the binding has no general constants API yet),
 `arr:toBytes()` (uint8/int8 arrays as a Lua string) and `rr.time()` (monotonic seconds).
+Then, at the project owner's request: `c:newStructure(type)` (a struct, pod or namedarray with
+every field at its default, as Python's `NewStructure`: 0, false, "", zero-filled or empty
+`rr.array`s, `{}` for lists and maps, default pods and namedarrays (lists with `dims` for
+multidim), nil for nested structs and varvalue; a short name is relative to the object's service)
+and `c:getConstants([service])` (as Python's `RRN.GetConstants`: service constants including
+hex, arrays and struct constants, a table per object or struct with constants, every enum as
+`{name = value}`). Tested on TS3's constants and `testpod1`/`teststruct3` defaults (which
+marshal), and TS1's `teststruct1`; the robot and camera examples now use them.
 

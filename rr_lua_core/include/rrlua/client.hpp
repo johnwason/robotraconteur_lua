@@ -142,6 +142,13 @@ class Client
     bool isRoot();
     // The values of an enum from the service's definitions: {name = value, ...}.
     rl::Ret getEnum(lua_State* L, const std::string& qualified_name);
+    // A struct, pod or namedarray with every field at its default (like Python's NewStructure).
+    // A short name is relative to this object's service.
+    rl::Ret newStructure(lua_State* L, const std::string& type_name);
+    // The constants of this object's service definition, or of the named one (like Python's
+    // RRN.GetConstants).
+    rl::Ret getConstants(lua_State* L);
+    rl::Ret getConstants(lua_State* L, const std::string& service_name);
     // Disconnect (service root only). Idempotent.
     void close(lua_State* L);
 

@@ -19,6 +19,6 @@ local cam = rr.connectService(url)
 local raw_frame = cam:callFunction("capture_frame")
 
 -- Save it as a PPM or PGM file
-local encodings = cam:getEnum("com.robotraconteur.image.ImageEncoding")
+local encodings = cam:getConstants("com.robotraconteur.image").ImageEncoding
 print("Saved " .. image_util.save_image(raw_frame, out, encodings))
 cam:close()

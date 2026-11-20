@@ -15,9 +15,10 @@ local c = rr.connectService(url)
 -- Retrieve the current robot state and print the current command mode
 print(c:peekWireInValue("robot_state").command_mode)
 
--- The "position_command" value of the RobotCommandMode enum
-local modes = c:getEnum("com.robotraconteur.robotics.robot.RobotCommandMode")
-local position_mode = modes.position_command
+-- Retrieve the constants for the com.robotraconteur.robotics.robot service definition, and the
+-- "position_command" value of the RobotCommandMode enum
+local robot_const = c:getConstants("com.robotraconteur.robotics.robot")
+local position_mode = robot_const.RobotCommandMode.position_command
 
 -- Change the robot command mode, first to halt, then to position_command
 c:setProperty("command_mode", "halt")
@@ -53,13 +54,12 @@ while not duration or rr.time() - t0 < duration do
   -- Generate a joint command, in this case a sin wave on the first joint
   local cmd = init_joint_pos:copy()
   cmd[1] = cmd[1] + 0.2 * math.sin(t)
-  -- Fill the RobotJointCommand structure and send it to the robot
-  cmd_w:setOutValue({
-    seqno = command_seqno,             -- strictly increasing
-    state_seqno = robot_state.seqno,   -- the current robot_state.seqno, as a failsafe
-    command = cmd,
-    units = rr.array("uint8", 0),
-  })
+  -- Fill a new RobotJointCommand structure and send it to the robot
+  local joint_cmd = c:newStructure("com.robotraconteur.robotics.robot.RobotJointCommand")
+  joint_cmd.seqno = command_seqno           -- strictly increasing
+  joint_cmd.state_seqno = robot_state.seqno -- the current robot_state.seqno, as a failsafe
+  joint_cmd.command = cmd
+  cmd_w:setOutValue(joint_cmd)
   -- Wait for the next iteration
   rr.sleep(0.01)
 end
