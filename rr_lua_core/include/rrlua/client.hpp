@@ -131,6 +131,12 @@ class Client
     // obj:callFunction(name, ...) (registered as a native method): stack 1 = self.
     int call_function(lua_State* L);
 
+    // Async (natives; stack 1 = self, 2 = handler or nil). Each pushes an op (rrlua/ops.hpp);
+    // the handler runs as handler(value, err) in the pump.
+    int async_get_property(lua_State* L);  // obj:asyncGetProperty(handler, name)
+    int async_set_property(lua_State* L);  // obj:asyncSetProperty(handler, name, value)
+    int async_call_function(lua_State* L); // obj:asyncCallFunction(handler, name, ...)
+
     // Events: fn(...) runs during rr.step (or while a blocking call waits) with the event's
     // arguments. Returns an id for removeEventListener.
     long long addEventListener(lua_State* L, const std::string& name, rl::Arg fn);
@@ -146,6 +152,12 @@ class Client
     bool root_;
     bool closed_ = false;
 };
+
+// Push a Client as its SWIG object, taking ownership (defined by the module's SWIG code).
+void push_client(lua_State* L, Client* c);
+
+// node:asyncConnectService(handler, url) implementation: pushes an op whose value is the client.
+int async_connect_service(lua_State* L, const std::shared_ptr<NodeEntry>& node);
 
 // node:connectService(url) implementation.
 Client* connect_service(lua_State* L, const std::shared_ptr<NodeEntry>& node, const std::string& url);

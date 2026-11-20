@@ -255,6 +255,62 @@ t.check("callbacks run while the call that triggers them waits", function()
   t.raises(function() r:setCallback("nosuchcb", print) end, "not found")
 end)
 
+t.check("async calls: ops, handlers and rr.await outside a coroutine", function()
+  local got
+  local op = r:asyncCallFunction(function(v, err) got = { v, err } end, "func3", 2, 3.45)
+  t.eq(op:isDone(), false)
+  t.raises(function() op:result() end, "not done")
+  t.eq(rr.await(op), 5.45) -- blocks, running the pump
+  t.eq(op:isDone(), true); t.eq(op:result(), 5.45)
+  t.eq(got[1], 5.45); t.eq(got[2], nil)
+  t.eq(rr.await(r:asyncCallFunction(nil, "meaning_of_life")), 42)
+  t.eq(rr.await(r:asyncCallFunction(nil, "func1")), nil)
+  local e = r:asyncCallFunction(function(v, err) got = { v, err } end, "func_errtest1")
+  local msg = t.raises(function() rr.await(e) end, "RobotRaconteur.DataTypeError")
+  t.truthy(msg:find("test_ts1.lua:%d+:"), "error raised at the await: " .. msg)
+  t.eq(got[1], nil); t.truthy(got[2]:find("DataTypeError"), "handler got the error")
+  t.raises(function() e:result() end, "DataTypeError")
+  rr.await(r:asyncSetProperty(nil, "d1", 3.456)) -- the server checks the value
+  t.raises(function() rr.await(r:asyncSetProperty(nil, "d1", 3.457)) end)
+  t.eq(rr.await(r:asyncGetProperty(nil, "d1")), r:getProperty("d1"))
+  t.raises(function() r:asyncCallFunction(nil, "func3", 1) end, "takes 2 arguments")
+  t.raises(function() r:asyncCallFunction(5, "func3", 1, 2) end, "handler function or nil")
+  t.raises(function() rr.await(5) end, "expected a robotraconteur op")
+end)
+
+t.check("rr.await in coroutines resumed by rr.step", function()
+  local results, finished = {}, 0
+  local function task(a, b)
+    return coroutine.create(function()
+      local x = rr.await(r:asyncCallFunction(nil, "func3", a, b))
+      local y = rr.await(r:asyncCallFunction(nil, "func3", x, 1))
+      results[#results + 1] = y
+      finished = finished + 1
+    end)
+  end
+  local c1, c2 = task(1, 2), task(10, 20)
+  assert(coroutine.resume(c1)); assert(coroutine.resume(c2))
+  t.eq(coroutine.status(c1), "suspended")
+  for _ = 1, 200 do
+    if finished == 2 then break end
+    rr.step(); rr.sleep(0.005)
+  end
+  t.eq(finished, 2)
+  table.sort(results)
+  t.eq(results[1], 4); t.eq(results[2], 31)
+  -- An error in an awaiting coroutine is raised by the pump.
+  local bad = coroutine.create(function() rr.await(r:asyncCallFunction(nil, "func_errtest")) end)
+  assert(coroutine.resume(bad))
+  t.raises(function() for _ = 1, 200 do rr.step(); rr.sleep(0.005) end end, "test_ts1.lua")
+  t.eq(coroutine.status(bad), "dead")
+end)
+
+t.check("asyncConnectService", function()
+  local c2 = rr.await(node:asyncConnectService(nil, st.url("RobotRaconteurTestService")))
+  t.eq(c2:getType(), "com.robotraconteur.testing.TestService1.testroot")
+  c2:close()
+end)
+
 t.check("close", function()
   r:close(); r:close()
   t.raises(function() r:getProperty("d1") end, "client has been closed")

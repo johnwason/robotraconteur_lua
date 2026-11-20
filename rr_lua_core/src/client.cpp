@@ -3,6 +3,7 @@
 
 #include "rrlua/array.hpp"
 #include "rrlua/async.hpp"
+#include "rrlua/ops.hpp"
 
 #include <boost/thread/condition_variable.hpp>
 
@@ -591,6 +592,147 @@ void Client::setCallback(lua_State* L, const std::string& name, rl::Arg fn)
     if (lua_isnil(fn.L, fn.idx))
         return;
     h->callbacks[name] = ref_function(L, fn, "setCallback");
+}
+
+
+// ------------------------------------------------------------------------------------------
+// Async calls
+
+namespace
+{
+void check_handler(lua_State* L, int idx)
+{
+    if (!lua_isnoneornil(L, idx) && lua_type(L, idx) != LUA_TFUNCTION)
+        throw InvalidArgumentException("the first argument must be a handler function or nil");
+}
+
+std::string name_arg(lua_State* L, int idx, const char* what)
+{
+    if (lua_type(L, idx) != LUA_TSTRING)
+        throw InvalidArgumentException(std::string(what) + ": the member name must be a string");
+    return lua_tostring(L, idx);
+}
+
+// Start req; the op's value is conv(response) on the Lua thread. Pushes the op.
+int start_request(lua_State* L, const RR_SHARED_PTR<DynamicStub>& s, const RR_INTRUSIVE_PTR<MessageEntry>& req,
+                  std::function<void(lua_State*, const RR_INTRUSIVE_PTR<MessageEntry>&)> conv)
+{
+    std::shared_ptr<DispatchQueue> q = state_queue(L);
+    std::weak_ptr<DispatchQueue> wq = q;
+    int ref = push_new_op(L, 2);
+    try
+    {
+        s->AsyncProcessRequest(
+            req,
+            [wq, ref, conv](const RR_INTRUSIVE_PTR<MessageEntry>& ret,
+                            const RR_SHARED_PTR<RobotRaconteurException>& err) {
+                post_op_result(wq.lock(), ref, [conv, ret](lua_State* L2) { conv(L2, ret); }, err);
+            },
+            request_timeout(s->RRGetNode()));
+    }
+    catch (...)
+    {
+        release_op(L, ref);
+        throw;
+    }
+    return 1;
+}
+} // namespace
+
+int Client::async_get_property(lua_State* L)
+{
+    check_handler(L, 2);
+    std::string name = name_arg(L, 3, "asyncGetProperty");
+    RR_SHARED_PTR<DynamicStub> s = stub();
+    RR_SHARED_PTR<PropertyDefinition> p = find_member<PropertyDefinition>(s->objtype, name, "property");
+    MarshalContext ctx = s->marshal_context();
+    RR_SHARED_PTR<TypeDefinition> type = p->Type;
+    lua_settop(L, 3);
+    return start_request(L, s, CreateMessageEntry(MessageEntryType_PropertyGetReq, name),
+                         [ctx, type](lua_State* L2, const RR_INTRUSIVE_PTR<MessageEntry>& ret) {
+                             unpack_element(L2, ret->FindElement("value"), type, ctx);
+                         });
+}
+
+int Client::async_set_property(lua_State* L)
+{
+    check_handler(L, 2);
+    std::string name = name_arg(L, 3, "asyncSetProperty");
+    if (lua_gettop(L) != 4)
+        throw InvalidArgumentException("asyncSetProperty(handler, name, value) takes 3 arguments");
+    RR_SHARED_PTR<DynamicStub> s = stub();
+    RR_SHARED_PTR<PropertyDefinition> p = find_member<PropertyDefinition>(s->objtype, name, "property");
+    MarshalContext ctx = s->marshal_context();
+    RR_INTRUSIVE_PTR<MessageEntry> req = CreateMessageEntry(MessageEntryType_PropertySetReq, name);
+    RR_INTRUSIVE_PTR<MessageElement> el = pack_element(L, 4, p->Type, ctx);
+    el->ElementName = "value";
+    req->AddElement(el);
+    lua_settop(L, 3);
+    return start_request(L, s, req,
+                         [](lua_State* L2, const RR_INTRUSIVE_PTR<MessageEntry>&) { lua_pushnil(L2); });
+}
+
+int Client::async_call_function(lua_State* L)
+{
+    check_handler(L, 2);
+    std::string name = name_arg(L, 3, "asyncCallFunction");
+    RR_SHARED_PTR<DynamicStub> s = stub();
+    RR_SHARED_PTR<FunctionDefinition> f = find_member<FunctionDefinition>(s->objtype, name, "function");
+    if (f->IsGenerator())
+        throw InvalidOperationException("function '" + name + "' is a generator");
+    int nargs = lua_gettop(L) - 3;
+    if (nargs != static_cast<int>(f->Parameters.size()))
+        throw InvalidArgumentException("function '" + name + "' takes " + std::to_string(f->Parameters.size()) +
+                                       " arguments, got " + std::to_string(nargs));
+    MarshalContext ctx = s->marshal_context();
+    RR_INTRUSIVE_PTR<MessageEntry> req = CreateMessageEntry(MessageEntryType_FunctionCallReq, name);
+    for (int i = 0; i < nargs; ++i)
+    {
+        RR_INTRUSIVE_PTR<MessageElement> el = pack_element(L, 4 + i, f->Parameters[i], ctx);
+        el->ElementName = f->Parameters[i]->Name;
+        req->AddElement(el);
+    }
+    lua_settop(L, 3);
+    RR_SHARED_PTR<TypeDefinition> rt = f->ReturnType;
+    return start_request(L, s, req, [ctx, rt](lua_State* L2, const RR_INTRUSIVE_PTR<MessageEntry>& ret) {
+        if (rt->Type == DataTypes_void_t)
+            lua_pushnil(L2);
+        else
+            unpack_element(L2, ret->FindElement("return"), rt, ctx);
+    });
+}
+
+int async_connect_service(lua_State* L, const std::shared_ptr<NodeEntry>& node)
+{
+    check_handler(L, 2);
+    if (lua_type(L, 3) != LUA_TSTRING)
+        throw InvalidArgumentException("asyncConnectService(handler, url): url must be a string");
+    std::string url = lua_tostring(L, 3);
+    if (node->shutdown)
+        throw InvalidOperationException("node has been shut down");
+    lua_settop(L, 3);
+    std::weak_ptr<DispatchQueue> wq = state_queue(L);
+    int ref = push_new_op(L, 2);
+    try
+    {
+        node->node->AsyncConnectService(
+            url, "", RR_INTRUSIVE_PTR<RRMap<std::string, RRValue> >(), NULL, "",
+            [wq, ref, node](const RR_SHARED_PTR<RRObject>& o, const RR_SHARED_PTR<RobotRaconteurException>& err) {
+                post_op_result(wq.lock(), ref,
+                               [o, node](lua_State* L2) {
+                                   RR_SHARED_PTR<DynamicStub> s = as_dynamic(o, "the service root");
+                                   push_client(L2, new Client(L2, s, node, true));
+                               },
+                               err);
+            },
+            request_timeout(node->node));
+    }
+    catch (...)
+    {
+        release_op(L, ref);
+        throw;
+    }
+    return 1;
 }
 
 Client* Node::connectService(lua_State* L, const std::string& url) { return connect_service(L, entry_, url); }

@@ -10,6 +10,7 @@
 #include "rrlua/array.hpp"
 #include "rrlua/marshal.hpp"
 #include "rrlua/client.hpp"
+#include "rrlua/ops.hpp"
 %}
 
 namespace rl
@@ -75,13 +76,62 @@ int rl_test_vector(lua_State* L);
 %}
 
 %{
-// obj:callFunction(name, ...): a varargs method, added to the Client class in %init.
-static int rl_client_call_function(lua_State* L)
+// Varargs methods (natives), added to the class method tables in %init.
+static rl::Client* rl_self_client(lua_State* L, const char* what)
 {
     rl::Client* c = nullptr;
     if (!SWIG_IsOK(SWIG_ConvertPtr(L, 1, (void**)&c, SWIGTYPE_p_rl__Client, 0)) || !c)
-        return luaL_error(L, "callFunction: expected a robotraconteur client as self (use obj:callFunction)");
+        luaL_error(L, "%s: expected a robotraconteur client as self (use obj:%s)", what, what);
+    return c;
+}
+
+static int rl_client_call_function(lua_State* L)
+{
+    rl::Client* c = rl_self_client(L, "callFunction");
     return rl::guard(L, [L, c]() { return c->call_function(L); });
+}
+static int rl_client_async_get_property(lua_State* L)
+{
+    rl::Client* c = rl_self_client(L, "asyncGetProperty");
+    return rl::guard(L, [L, c]() { return c->async_get_property(L); });
+}
+static int rl_client_async_set_property(lua_State* L)
+{
+    rl::Client* c = rl_self_client(L, "asyncSetProperty");
+    return rl::guard(L, [L, c]() { return c->async_set_property(L); });
+}
+static int rl_client_async_call_function(lua_State* L)
+{
+    rl::Client* c = rl_self_client(L, "asyncCallFunction");
+    return rl::guard(L, [L, c]() { return c->async_call_function(L); });
+}
+static int rl_node_async_connect_service(lua_State* L)
+{
+    rl::Node* n = nullptr;
+    if (!SWIG_IsOK(SWIG_ConvertPtr(L, 1, (void**)&n, SWIGTYPE_p_rl__Node, 0)) || !n)
+        return luaL_error(L, "asyncConnectService: expected a robotraconteur node as self");
+    return rl::guard(L, [L, n]() { return rl::async_connect_service(L, n->entry()); });
+}
+
+// Add natives to a SWIG class's method table.
+static void rl_add_methods(lua_State* L, swig_type_info* type, const luaL_Reg* methods)
+{
+    swig_lua_class* cls = (swig_lua_class*)type->clientdata;
+    if (!cls)
+        luaL_error(L, "robotraconteur: class not registered");
+    SWIG_Lua_get_class_metatable(L, cls->fqname);
+    if (!lua_istable(L, -1))
+        luaL_error(L, "robotraconteur: class metatable not found");
+    lua_pushliteral(L, ".fn");
+    lua_rawget(L, -2);
+    if (lua_istable(L, -1))
+        for (; methods->name; ++methods)
+        {
+            lua_pushstring(L, methods->name);
+            lua_pushcfunction(L, methods->func);
+            lua_rawset(L, -3);
+        }
+    lua_pop(L, 2);
 }
 
 namespace rl
@@ -94,6 +144,8 @@ void push_borrowed_node(lua_State* L, const RR_SHARED_PTR<RobotRaconteur::RobotR
     Node* h = new Node(ctx->attach_borrowed(node));
     SWIG_NewPointerObj(L, h, SWIGTYPE_p_rl__Node, 1);
 }
+
+void push_client(lua_State* L, Client* c) { SWIG_NewPointerObj(L, c, SWIGTYPE_p_rl__Client, 1); }
 } // namespace rl
 %}
 
@@ -112,23 +164,20 @@ void push_borrowed_node(lua_State* L, const RR_SHARED_PTR<RobotRaconteur::RobotR
     lua_pushliteral(L, "null");
     rl::push_null(L);
     lua_rawset(L, -3);
-    /* Add callFunction to the Client class's method table. */
-    swig_lua_class* rl_client_class = (swig_lua_class*)SWIGTYPE_p_rl__Client->clientdata;
-    if (!rl_client_class)
-      luaL_error(L, "robotraconteur: Client class not registered");
-    SWIG_Lua_get_class_metatable(L, rl_client_class->fqname);
-    if (!lua_istable(L, -1))
-      luaL_error(L, "robotraconteur: Client class metatable not found");
     {
-      lua_pushliteral(L, ".fn");
-      lua_rawget(L, -2);
-      if (lua_istable(L, -1)) {
-        lua_pushliteral(L, "callFunction");
-        lua_pushcfunction(L, rl_client_call_function);
-        lua_rawset(L, -3);
-      }
-      lua_pop(L, 1);
+      static const luaL_Reg rl_client_methods[] = {
+        {"callFunction", rl_client_call_function},
+        {"asyncGetProperty", rl_client_async_get_property},
+        {"asyncSetProperty", rl_client_async_set_property},
+        {"asyncCallFunction", rl_client_async_call_function},
+        {nullptr, nullptr}};
+      static const luaL_Reg rl_node_methods[] = {
+        {"asyncConnectService", rl_node_async_connect_service},
+        {nullptr, nullptr}};
+      rl_add_methods(L, SWIGTYPE_p_rl__Client, rl_client_methods);
+      rl_add_methods(L, SWIGTYPE_p_rl__Node, rl_node_methods);
     }
-    lua_pop(L, 1);
+    /* rr.await and the op metatable; the module table is on top of the stack. */
+    rl::open_ops(L, -1);
   }
 %}

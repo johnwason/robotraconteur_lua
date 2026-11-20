@@ -28,8 +28,10 @@ function M.stop_server()
 end
 
 -- Connect, retrying while the server starts (up to about 15 s).
+function M.url(service) return "rr+tcp://localhost:" .. M.port .. "?service=" .. service end
+
 function M.connect(node, service)
-  local url = "rr+tcp://localhost:" .. M.port .. "?service=" .. service
+  local url = M.url(service)
   local last
   for _ = 1, 150 do
     local ok, c = pcall(node.connectService, node, url)

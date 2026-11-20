@@ -22,7 +22,7 @@ locally on Lua 5.4.9 and LuaJIT 2.1, 9 tests each.
 | M2.2 `host_sim` harness | done, pending sanitizers | Scenarios `states`, `borrowed` and `connection` (states closed with live connections) pass. ASan leak in `connection` waits on the RR core fix |
 | M2.3 `rr.array`, marshalling | done | Every type, including multidim arrays of pods and namedarrays, round trips through the real wire format and against the C++ test server (TS1, TS3, TS5) |
 | M2.4 Connect, properties, functions, objrefs | done, pending sanitizers | TS1, TS3 and TS5 pass on both runtimes; full CI green except the two RR core sanitizer findings (see In progress) |
-| M3 Client streaming and async | in progress | Pumping blocking calls, events, callbacks done; async/`rr.await`, wires, pipes next |
+| M3 Client streaming and async | in progress | Pumping blocking calls, events, callbacks, async ops and `rr.await` done; wires, pipes next |
 | M4 Server core | not started | |
 | M5 Remaining parity | not started | |
 | M6 CoppeliaSim slice | human gate | Install and licensing needed |
@@ -51,7 +51,15 @@ core fix (M2 item 4 below). Done:
   to the service; TS1 `test_callbacks` passes, and the server rejects a wrong return value.
 - Lua function references are tracked per stub and released on the Lua thread once the stub is
   closed or gone (`StateContext::sweep`, run by `rr.step`, `rr.sleep` and `close`).
-Next, in order: async calls with op objects and `rr.await` (coroutines); wires; pipes; a
+- Async: `obj:asyncGetProperty(handler, name)`, `asyncSetProperty(handler, name, value)`,
+  `asyncCallFunction(handler, name, ...)` and `node:asyncConnectService(handler, url)` return an op
+  (`op:isDone()`, `op:result()`); the handler runs as `handler(value, err)` in the pump.
+  `rr.await(op)` yields a coroutine, which `rr.step` resumes when the op completes, and blocks with
+  the pump elsewhere (the main thread, or code that cannot yield). `rr.await` and `op:result` are
+  a few lines of Lua embedded in the module: LuaJIT has no `lua_yieldk`, so a C function cannot
+  raise the op's error after the coroutine resumes. Errors in awaiting coroutines or handlers are
+  raised by the pump after every waiter and the handler have run.
+Next, in order: wires; pipes; a
 `host_sim` long-running loop (no leak or queue growth) and a state closed while a callback waits;
 large arrays over wires without table conversion.
 
