@@ -82,6 +82,69 @@ t.check("struct property from the server", function()
   t.eq(s1.var3, "This is a vartype string")
 end)
 
+local function count(m) local n = 0; for _ in pairs(m) do n = n + 1 end; return n end
+
+t.check("struct property to the server (the server checks every field)", function()
+  r:setProperty("struct1", {
+    dat1 = V("ts1.struct1.dat1.to_service", "double"),
+    str2 = "Hello world 2!",
+    vec3 = { [10] = "Hello Server!", [11] = "Hello Server, again", [46372] = "Test string!",
+             [46373] = "Test string again" },
+    dict4 = { cteststring1 = "Hello Server!", cteststring2 = "Hello Server, again" },
+    list5 = { "Hello Server!", "Hello Server, again" },
+    struct1 = { mydat = V("ts1.struct1.struct1_mydat.to_service", "double") },
+    dstruct2 = { ctest1 = { mydat = V("ts1.struct1.dstruct2_1.to_service", "double") },
+                 anothertest = { mydat = V("ts1.struct1.dstruct2_2.to_service", "double") } },
+    lstruct3 = { { mydat = V("ts1.struct1.dstruct2_1.to_service", "double") },
+                 { mydat = V("ts1.struct1.dstruct2_2.to_service", "double") } },
+    multidimarray = MV("ts1.struct1.multidimarray.to_service", "double"),
+    var3 = rr.varvalue("double[]", V("ts1.struct1.var3.to_service", "double")),
+  })
+  r:setProperty("struct2", { mydat = V("ts1.struct2.to_service", "double") })
+  -- The server really checks: the wrong vector is rejected.
+  t.raises(function() r:setProperty("struct2", { mydat = V("ts1.struct2.to_client", "double") }) end)
+  t.raises(function() r:setProperty("d2", V("ts1.d2.to_client", "double")) end)
+  same(r:getProperty("struct2").mydat, V("ts1.struct2.to_client", "double"), "struct2")
+end)
+
+t.check("int32 and string maps of numbers, arrays, multidims, strings and structs", function()
+  local d1 = r:getProperty("is_d1")
+  t.eq(count(d1), 3); t.eq(d1[9285], 1.643392e-01); t.eq(d1[74822], 1.537133e+09); t.eq(d1[4], 1.369505e-03)
+  r:setProperty("is_d1", { [928] = 4.074501e-07, [394820] = -4.535303e+05, [623] = -2.956241e-20 })
+  local d2 = r:getProperty("is_d2")
+  t.eq(count(d2), 2); t.eq(d2.testval1, -1.079664e+16); t.eq(d2.testval2, 2.224846e+00)
+  r:setProperty("is_d2", { testval3 = 5.242474e+10, testval4 = 2.208636e+08 })
+  local d3 = r:getProperty("is_d3")
+  t.eq(count(d3), 2)
+  same(d3[12], V("ts1.is_d3.to_client.a", "double")); same(d3[832], V("ts1.is_d3.to_client.b", "double"))
+  r:setProperty("is_d3", { [47] = V("ts1.is_d3.to_service.a", "double"), [324] = V("ts1.is_d3.to_service.b", "double") })
+  local d4 = r:getProperty("is_d4")
+  same(d4.testval1, V("ts1.is_d4.to_client.a", "double")); same(d4.testval2, V("ts1.is_d4.to_client.b", "double"))
+  r:setProperty("is_d4", { testval3 = V("ts1.is_d4.to_service.a", "double"), testval4 = V("ts1.is_d4.to_service.b", "double") })
+  local d5 = r:getProperty("is_d5")
+  t.eq(count(d5), 1); same(d5[564], MV("ts1.is_d5.to_client", "double"), "is_d5")
+  r:setProperty("is_d5", { [328] = MV("ts1.is_d5.to_service", "double") })
+  local d6 = r:getProperty("is_d6")
+  t.eq(count(d6), 1); same(d6.testval1, MV("ts1.is_d6.to_client", "double"), "is_d6")
+  r:setProperty("is_d6", { testval2 = MV("ts1.is_d6.to_service", "double") })
+  local s1 = r:getProperty("is_str1"); t.eq(count(s1), 1); t.eq(s1[23], "Hello server")
+  r:setProperty("is_str1", { [24] = "Hello client" })
+  local s2 = r:getProperty("is_str2"); t.eq(count(s2), 1); t.eq(s2.testval1, "Hello server")
+  r:setProperty("is_str2", { testval2 = "Hello client" })
+  same(r:getProperty("is_struct1")[748].mydat, V("ts1.is_struct1.to_client", "double"), "is_struct1")
+  r:setProperty("is_struct1", { [372] = { mydat = V("ts1.is_struct1.to_service", "double") } })
+  same(r:getProperty("is_struct2").testval1.mydat, V("ts1.is_struct2.to_client", "double"), "is_struct2")
+  r:setProperty("is_struct2", { testval2 = { mydat = V("ts1.is_struct2.to_service", "double") } })
+end)
+
+t.check("list property and a struct from another service definition", function()
+  local l = r:getProperty("list_d1")
+  t.eq(#l, 3); t.eq(l[1], 1.643392e-01); t.eq(l[2], 1.537133e+09); t.eq(l[3], 1.369505e-03)
+  r:setProperty("list_d1", { 4.074501e-07, -4.535303e+05, -2.956241e-20 })
+  same(r:getProperty("struct3").a1, V("ts1.struct3.to_client", "double"), "struct3 (TestService2.ostruct2)")
+  r:setProperty("struct3", { a1 = V("ts1.struct3.to_service", "double") })
+end)
+
 t.check("functions", function()
   t.eq(select("#", r:callFunction("func1")), 0, "void function returns nothing")
   r:callFunction("func2", 10, 20.34)
