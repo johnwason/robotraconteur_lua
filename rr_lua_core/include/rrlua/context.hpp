@@ -11,8 +11,12 @@
 
 #include <RobotRaconteur.h>
 
+#include <atomic>
+#include <map>
 #include <memory>
+#include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace rl
@@ -24,6 +28,31 @@ struct NodeEntry
     RR_SHARED_PTR<RobotRaconteur::RobotRaconteurNode> node;
     bool owned = false;    // created by this state: shut down with it
     bool shutdown = false; // shut down through this binding
+};
+
+// Lua functions registered on an RR object (event listeners, callbacks), held with luaL_ref in
+// this state's registry. Only the Lua thread reads or writes the maps; RR threads only set
+// `closed` (the object was closed). StateContext::sweep releases the references of closed or
+// destroyed objects on the Lua thread.
+struct LuaHandlers
+{
+    boost::weak_ptr<void> owner;
+    std::atomic<bool> closed{false};
+    // Events are numbered on arrival (RR thread), so a listener only gets events that arrived
+    // after it was added, even if older ones are still queued.
+    std::atomic<unsigned long long> event_seq{0};
+    long long next_id = 1;
+    struct Listener
+    {
+        long long id;
+        int ref;
+        unsigned long long since; // event_seq when added
+    };
+    std::map<std::string, std::vector<Listener> > events;
+    std::map<std::string, int> callbacks;                                   // name -> ref
+
+    // Release every reference (Lua thread).
+    void release(lua_State* L);
 };
 
 class StateContext
@@ -48,6 +77,11 @@ class StateContext
 
     bool in_step = false;
 
+    // Track handlers so their references are released once their object is gone (Lua thread).
+    void track(const std::shared_ptr<LuaHandlers>& h);
+    // Release the references of closed or destroyed objects (Lua thread).
+    void sweep(lua_State* L);
+
     // Test support: tasks posted from other threads (see _testPostFromThread).
     long long test_counter = 0;
     std::vector<std::thread> test_threads;
@@ -62,6 +96,7 @@ class StateContext
     std::shared_ptr<DispatchQueue> queue_;
     std::vector<std::shared_ptr<NodeEntry> > nodes_;
     std::shared_ptr<NodeEntry> default_;
+    std::vector<std::shared_ptr<LuaHandlers> > handlers_;
     bool torn_down_ = false;
 
     static int gc(lua_State* L);

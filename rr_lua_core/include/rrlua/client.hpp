@@ -1,14 +1,22 @@
 // Copyright 2026 the robotraconteur_lua authors. SPDX-License-Identifier: Apache-2.0
 //
-// Client side (M2.4): stubs created at runtime from pulled service definitions (CLAUDE.md
+// Client side (M2.4, M3): stubs created at runtime from pulled service definitions (CLAUDE.md
 // D2), and the Lua handle to a connected object (SWIG, D1).
+//
+// Threading (D6): RR threads deliver events and callback requests to the stub, which posts a
+// task to the queue of the lua_State that wraps it. Lua functions run only in those tasks.
+// Blocking calls are async calls plus the pump (rrlua/async.hpp), so a service may call back
+// into the client while a call is in progress.
 #pragma once
 
+#include "rrlua/context.hpp"
 #include "rrlua/guard.hpp"
 #include "rrlua/marshal.hpp"
 #include "rrlua/node.hpp"
 
 #include <RobotRaconteur.h>
+
+#include <boost/thread/mutex.hpp>
 
 #include <memory>
 #include <string>
@@ -32,6 +40,20 @@ class DynamicStub : public virtual RobotRaconteur::ServiceStub
         const RR_INTRUSIVE_PTR<RobotRaconteur::MessageEntry>& m) RR_OVERRIDE;
     std::string RRType() RR_OVERRIDE;
     void RRInitStub() RR_OVERRIDE {} // pipes and wires arrive in M3
+    void RRClose() RR_OVERRIDE;
+
+    // Lua thread: route this stub's events and callbacks to the state that owns queue. The
+    // first state to wrap a stub keeps it. Returns the stub's handlers.
+    std::shared_ptr<LuaHandlers> attach(lua_State* L);
+    // Lua thread: the handlers, or null if never attached.
+    std::shared_ptr<LuaHandlers> handlers();
+
+  private:
+    std::shared_ptr<DispatchQueue> queue();
+
+    boost::mutex m_;
+    std::weak_ptr<DispatchQueue> queue_;
+    std::shared_ptr<LuaHandlers> handlers_;
 };
 
 // Creates DynamicStubs for one service definition.
@@ -94,19 +116,28 @@ class DynamicStubFactory : public virtual RobotRaconteur::DynamicServiceFactory
 class Client
 {
   public:
-    Client(RR_SHARED_PTR<DynamicStub> stub, std::shared_ptr<NodeEntry> node, bool root);
+    // Lua thread: wraps stub and attaches it to L's state.
+    Client(lua_State* L, RR_SHARED_PTR<DynamicStub> stub, std::shared_ptr<NodeEntry> node, bool root);
 
     rl::Ret getProperty(lua_State* L, const std::string& name);
     void setProperty(const std::string& name, rl::Arg value);
-    Client* getObjRef(const std::string& name);
-    Client* getObjRef(const std::string& name, rl::Arg index);
+    Client* getObjRef(lua_State* L, const std::string& name);
+    Client* getObjRef(lua_State* L, const std::string& name, rl::Arg index);
     std::string getType();
     bool isRoot();
     // Disconnect (service root only). Idempotent.
-    void close();
+    void close(lua_State* L);
 
     // obj:callFunction(name, ...) (registered as a native method): stack 1 = self.
     int call_function(lua_State* L);
+
+    // Events: fn(...) runs during rr.step (or while a blocking call waits) with the event's
+    // arguments. Returns an id for removeEventListener.
+    long long addEventListener(lua_State* L, const std::string& name, rl::Arg fn);
+    bool removeEventListener(lua_State* L, long long id);
+    // Callbacks: fn(...) runs during rr.step (or while a blocking call waits); its return
+    // value, or its error, goes back to the service. nil clears the callback.
+    void setCallback(lua_State* L, const std::string& name, rl::Arg fn);
 
   private:
     RR_SHARED_PTR<DynamicStub> stub();
@@ -117,6 +148,6 @@ class Client
 };
 
 // node:connectService(url) implementation.
-Client* connect_service(const std::shared_ptr<NodeEntry>& node, const std::string& url);
+Client* connect_service(lua_State* L, const std::shared_ptr<NodeEntry>& node, const std::string& url);
 
 } // namespace rl

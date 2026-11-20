@@ -28,6 +28,11 @@ void ErrorBuffer::assign_current_exception() noexcept
     {
         throw;
     }
+    catch (const LuaError& e)
+    {
+        assign(e.what());
+        from_lua = true;
+    }
     catch (const RobotRaconteur::RobotRaconteurException& e)
     {
         // "RobotRaconteur.InvalidArgument: message" (or the service-defined error name)
@@ -53,6 +58,11 @@ void ErrorBuffer::assign_current_exception() noexcept
 
 void push_error(lua_State* L, const ErrorBuffer& err)
 {
+    if (err.from_lua)
+    {
+        lua_pushlstring(L, err.text, err.len);
+        return;
+    }
     luaL_where(L, 1);
     lua_pushlstring(L, err.text, err.len);
     lua_concat(L, 2);

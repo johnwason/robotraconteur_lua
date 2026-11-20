@@ -11,9 +11,12 @@
 
 #include "rrlua/lua_api.hpp"
 
+#include <boost/chrono.hpp>
+#include <boost/thread/condition_variable.hpp>
 #include <boost/thread/mutex.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <memory>
 
@@ -47,8 +50,20 @@ class DispatchQueue
     // Total tasks ever accepted; for tests and diagnostics.
     std::size_t posted_total() const;
 
+    // Waiting on the Lua thread for a task or a completion (blocking calls pump the queue).
+    // Read generation(), check the condition, then wait(gen, ...): a wake() or post() in between
+    // changes the generation, so the wait returns at once and no notification is lost.
+    std::uint64_t generation() const;
+    // Thread-safe. Wake a waiter (an RR operation the Lua thread waits for has completed).
+    void wake();
+    // Lua thread. Wait until the generation differs from gen, a task is queued, or the timeout
+    // passes. Returns at once if the queue is closed.
+    void wait(std::uint64_t gen, boost::chrono::milliseconds timeout);
+
   private:
     mutable boost::mutex m_;
+    boost::condition_variable cv_;
+    std::uint64_t generation_ = 0;
     std::deque<std::unique_ptr<Task> > tasks_;
     bool closed_ = false;
     std::size_t posted_total_ = 0;

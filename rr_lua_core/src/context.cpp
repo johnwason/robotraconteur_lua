@@ -151,6 +151,38 @@ std::shared_ptr<NodeEntry> StateContext::attach_borrowed(
     return e;
 }
 
+void LuaHandlers::release(lua_State* L)
+{
+    for (auto& e : events)
+        for (auto& l : e.second)
+            luaL_unref(L, LUA_REGISTRYINDEX, l.ref);
+    events.clear();
+    for (auto& c : callbacks)
+        luaL_unref(L, LUA_REGISTRYINDEX, c.second);
+    callbacks.clear();
+}
+
+void StateContext::track(const std::shared_ptr<LuaHandlers>& h)
+{
+    for (auto& e : handlers_)
+        if (e == h)
+            return;
+    handlers_.push_back(h);
+}
+
+void StateContext::sweep(lua_State* L)
+{
+    std::vector<std::shared_ptr<LuaHandlers> > keep;
+    for (auto& h : handlers_)
+    {
+        if (h->closed.load() || h->owner.expired())
+            h->release(L);
+        else
+            keep.push_back(h);
+    }
+    handlers_.swap(keep);
+}
+
 std::shared_ptr<NodeEntry> StateContext::default_node()
 {
     if (!default_ || default_->shutdown)

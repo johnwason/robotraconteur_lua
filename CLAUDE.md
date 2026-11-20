@@ -249,7 +249,10 @@ a Lua handler would have to block that thread until the next pump.
   run. Using a sentinel userdata's `__gc` in the registry: first detach that state's callbacks, services
   and queues from all its nodes, then shut down the nodes it owns. Other nodes in the process must be
   unaffected. Callbacks are held with `luaL_ref`. Shutdown may wait on pool threads, so a pool thread
-  must never wait on the pump. Every node the binding creates is initialized with `rl::init_node`
+  must never wait on the pump. The one exception is a client callback: RR core requires
+  `ServiceStub::CallbackCall` to return the reply on its pool thread, so it waits for the Lua thread,
+  bounded by the node's request timeout, and closing the state releases it at once (the queued
+  task's destructor answers with an error before any node shuts down). Every node the binding creates is initialized with `rl::init_node`
   (`rrlua/thread_pool.hpp`), never a bare `Init()`: RR core leaks shut-down nodes through queued
   handlers and a late cleanup timer (`docs/upstream-proposals/threadpool-shutdown-pending-handlers.md`).
 - **Reentrancy:** a blocking RR call from a server handler while the pump is waiting can deadlock.

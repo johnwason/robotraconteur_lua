@@ -28,6 +28,8 @@ int _queueSize(lua_State* L);
 // tasks that were queued when step was called. Returns the number of tasks run. Never
 // waits for work.
 int rl_step(lua_State* L);
+// rr.sleep(seconds): wait, running this state's queued tasks (events, callbacks, completions).
+int rl_sleep(lua_State* L);
 
 extern "C" {
 // Open the module in L; leaves the module table on the stack. For hosts that link the

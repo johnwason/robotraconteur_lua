@@ -12,6 +12,8 @@ bool DispatchQueue::post(std::unique_ptr<Task> task)
         {
             tasks_.push_back(std::move(task));
             ++posted_total_;
+            ++generation_;
+            cv_.notify_all();
             return true;
         }
     }
@@ -34,7 +36,9 @@ void DispatchQueue::close()
     {
         boost::mutex::scoped_lock lock(m_);
         closed_ = true;
+        ++generation_;
         dropped.swap(tasks_);
+        cv_.notify_all();
     }
     // dropped tasks are destroyed here, outside the lock
 }
@@ -55,6 +59,25 @@ std::size_t DispatchQueue::posted_total() const
 {
     boost::mutex::scoped_lock lock(m_);
     return posted_total_;
+}
+
+std::uint64_t DispatchQueue::generation() const
+{
+    boost::mutex::scoped_lock lock(m_);
+    return generation_;
+}
+
+void DispatchQueue::wake()
+{
+    boost::mutex::scoped_lock lock(m_);
+    ++generation_;
+    cv_.notify_all();
+}
+
+void DispatchQueue::wait(std::uint64_t gen, boost::chrono::milliseconds timeout)
+{
+    boost::mutex::scoped_lock lock(m_);
+    cv_.wait_for(lock, timeout, [&] { return closed_ || generation_ != gen || !tasks_.empty(); });
 }
 
 } // namespace rl

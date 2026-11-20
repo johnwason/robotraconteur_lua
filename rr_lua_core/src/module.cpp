@@ -1,6 +1,8 @@
 // Copyright 2026 the robotraconteur_lua authors. SPDX-License-Identifier: Apache-2.0
 #include "rrlua/module.hpp"
 
+#include "rrlua/async.hpp"
+
 #include <boost/chrono.hpp>
 
 #include <cmath>
@@ -138,6 +140,7 @@ int rl_step(lua_State* L)
         if (ctx->in_step)
             throw std::logic_error("step: called from inside a task that step is running");
         InStep guard(ctx);
+        ctx->sweep(L);
         std::shared_ptr<rl::DispatchQueue> q = ctx->queue();
 
         auto start = boost::chrono::steady_clock::now();
@@ -156,5 +159,21 @@ int rl_step(lua_State* L)
         }
         lua_pushinteger(L, n);
         return 1;
+    });
+}
+
+int rl_sleep(lua_State* L)
+{
+    return rl::guard(L, [L]() -> int {
+        if (lua_type(L, 1) != LUA_TNUMBER || !(lua_tonumber(L, 1) >= 0))
+            throw std::invalid_argument("sleep: expected a non-negative number of seconds");
+        double secs = lua_tonumber(L, 1);
+        rl::StateContext* ctx = rl::StateContext::require(L);
+        ctx->sweep(L);
+        auto end = boost::chrono::steady_clock::now() +
+                   boost::chrono::duration_cast<boost::chrono::steady_clock::duration>(
+                       boost::chrono::duration<double>(secs));
+        rl::pump_until(L, [&]() { return boost::chrono::steady_clock::now() >= end; }, end);
+        return 0;
     });
 }

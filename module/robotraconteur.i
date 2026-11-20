@@ -27,7 +27,7 @@ class Node
     bool isShutdown();
     void shutdown();
     %newobject connectService;
-    Client* connectService(const std::string& url);
+    Client* connectService(lua_State* L, const std::string& url);
 };
 
 %nodefaultctor Client;
@@ -39,11 +39,14 @@ class Client
     rl::Ret getProperty(lua_State* L, const std::string& name);
     void setProperty(const std::string& name, rl::Arg value);
     %newobject getObjRef;
-    Client* getObjRef(const std::string& name);
-    Client* getObjRef(const std::string& name, rl::Arg index);
+    Client* getObjRef(lua_State* L, const std::string& name);
+    Client* getObjRef(lua_State* L, const std::string& name, rl::Arg index);
     std::string getType();
     bool isRoot();
-    void close();
+    void close(lua_State* L);
+    long long addEventListener(lua_State* L, const std::string& name, rl::Arg fn);
+    bool removeEventListener(lua_State* L, long long id);
+    void setCallback(lua_State* L, const std::string& name, rl::Arg fn);
 };
 
 %newobject createNode;
@@ -58,6 +61,7 @@ int _queueSize(lua_State* L);
 }
 
 %native(step) int rl_step(lua_State* L);
+%native(sleep) int rl_sleep(lua_State* L);
 %native(array) int rl_array_new(lua_State* L);
 %native(multidim) int rl_multidim_new(lua_State* L);
 %native(isarray) int rl_isarray(lua_State* L);

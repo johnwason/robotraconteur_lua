@@ -207,6 +207,54 @@ t.check("varobject objrefs", function()
   o6_3:callFunction("add_val", 2)
 end)
 
+t.check("events: listeners run in the pump with the event arguments", function()
+  rr.sleep(0.4) -- let the events from the earlier func1 and func2 calls arrive first
+  local ev1, ev2 = 0, nil
+  local id1 = r:addEventListener("ev1", function(...) ev1 = ev1 + 1; t.eq(select("#", ...), 0) end)
+  local id2 = r:addEventListener("ev2", function(d, s) ev2 = { d, s.mydat[1] } end)
+  r:callFunction("func1")
+  r:callFunction("func2", 27.3, 98.23)
+  for _ = 1, 100 do
+    if ev1 > 0 and ev2 then break end
+    rr.sleep(0.02)
+  end
+  t.eq(ev1, 1, "ev1"); t.truthy(ev2, "ev2 received")
+  t.eq(ev2[1], 27.3); t.eq(ev2[2], 98.23)
+  t.eq(r:removeEventListener(id1), true); t.eq(r:removeEventListener(id1), false)
+  r:removeEventListener(id2)
+  r:callFunction("func1")
+  rr.sleep(0.4)
+  t.eq(ev1, 1, "removed listener not called")
+  t.raises(function() r:addEventListener("nosuchevent", print) end, "not found")
+  t.raises(function() r:addEventListener("ev1", 5) end, "expected a function")
+end)
+
+t.check("event listener errors are raised by the pump", function()
+  local id = r:addEventListener("ev1", function() error("listener failed") end)
+  r:callFunction("func1")
+  local err = t.raises(function() for _ = 1, 100 do rr.sleep(0.02) end end, "listener failed")
+  t.truthy(err:find("test_ts1.lua"), "error keeps the listener's location: " .. err)
+  r:removeEventListener(id)
+end)
+
+t.check("callbacks run while the call that triggers them waits", function()
+  local called = {}
+  r:setCallback("cb1", function() called.cb1 = true end)
+  r:setCallback("cb2", function(d1, d2) called.cb2 = (d1 == 739.2 and d2 == 0.392) end)
+  r:setCallback("cb3", function(d1, d2) called.cb3 = true; return d1 + d2 + 3.14 end)
+  r:setCallback("cb_meaning_of_life", function() called.cb4 = true; return 42 end)
+  r:setCallback("cb_errtest", function() called.cb5 = true; error("This is a test") end)
+  r:callFunction("test_callbacks") -- the server checks every result, including cb_errtest's error
+  t.eq(called.cb1, true); t.eq(called.cb2, true); t.eq(called.cb3, true)
+  t.eq(called.cb4, true); t.eq(called.cb5, true)
+  -- A wrong return value fails the server's check, which comes back as the call's error.
+  r:setCallback("cb3", function() return 1 end)
+  t.raises(function() r:callFunction("test_callbacks") end)
+  r:setCallback("cb3", nil)
+  t.raises(function() r:callFunction("test_callbacks") end)
+  t.raises(function() r:setCallback("nosuchcb", print) end, "not found")
+end)
+
 t.check("close", function()
   r:close(); r:close()
   t.raises(function() r:getProperty("d1") end, "client has been closed")

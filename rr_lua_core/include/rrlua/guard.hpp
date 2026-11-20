@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <exception>
+#include <stdexcept>
 
 namespace rl
 {
@@ -30,6 +31,15 @@ struct Ret
     int n = 0;
 };
 
+// An error raised by Lua code that the binding ran (an event listener or a coroutine resumed
+// by the pump), carried through C++ to the caller. Its message already holds the script
+// location, so it is raised again without another location prefix.
+class LuaError : public std::runtime_error
+{
+  public:
+    using std::runtime_error::runtime_error;
+};
+
 // Fixed-size, trivially destructible holder for an error message.
 struct ErrorBuffer
 {
@@ -37,6 +47,7 @@ struct ErrorBuffer
     char text[capacity];
     std::size_t len = 0;
     bool set = false;
+    bool from_lua = false; // a LuaError: no location prefix
 
     void assign(const char* s) noexcept;
     // Store the message of the exception currently being handled. Call only in a catch.

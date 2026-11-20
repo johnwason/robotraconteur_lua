@@ -28,7 +28,7 @@ class Node
     void shutdown();
 
     // Connect to a service (blocking). Returns a handle owned by the caller.
-    Client* connectService(const std::string& url);
+    Client* connectService(lua_State* L, const std::string& url);
 
     std::shared_ptr<NodeEntry> entry() const { return entry_; }
 
