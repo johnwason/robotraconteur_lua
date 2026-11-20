@@ -22,7 +22,7 @@ locally on Lua 5.4.9 and LuaJIT 2.1, 9 tests each.
 | M2.2 `host_sim` harness | done, pending sanitizers | Scenarios `states`, `borrowed` and `connection` (states closed with live connections) pass. ASan leak in `connection` waits on the RR core fix |
 | M2.3 `rr.array`, marshalling | done | Every type, including multidim arrays of pods and namedarrays, round trips through the real wire format and against the C++ test server (TS1, TS3, TS5) |
 | M2.4 Connect, properties, functions, objrefs | done, pending sanitizers | TS1, TS3 and TS5 pass on both runtimes; full CI green except the two RR core sanitizer findings (see In progress) |
-| M3 Client streaming and async | in progress | Pumping blocking calls, events, callbacks, async ops and `rr.await` done; wires, pipes next |
+| M3 Client streaming and async | in progress | Pumping blocking calls, events, callbacks, async ops, `rr.await`, wires and pipes done; `host_sim` long-run and large-array checks next |
 | M4 Server core | not started | |
 | M5 Remaining parity | not started | |
 | M6 CoppeliaSim slice | human gate | Install and licensing needed |
@@ -59,7 +59,18 @@ core fix (M2 item 4 below). Done:
   a few lines of Lua embedded in the module: LuaJIT has no `lua_yieldk`, so a C function cannot
   raise the op's error after the coroutine resumes. Errors in awaiting coroutines or handlers are
   raised by the pump after every waiter and the handler have run.
-Next, in order: wires; pipes; a
+- Wires: `obj:connectWire(name)` returns a connection with `getInValue`, `tryGetInValue` (ok,
+  value), `getOutValue`, `tryGetOutValue`, `setOutValue`, `inValueValid`, `outValueValid`, in/out
+  value lifespans in seconds, `direction`, `close`, and coalesced `addValueChangedListener(fn)`
+  (fn(latest value); at most one notification queued per connection). `obj:peekWireInValue`,
+  `peekWireOutValue` and `pokeWireOutValue` for unconnected access. Tested against TS1 `w1..w3`
+  (server echo) and TS3 `peekwire`/`pokewire`.
+- Pipes: `obj:connectPipe(name[, index])` returns an endpoint with `sendPacket` (returns the
+  packet number), `receivePacket`, `tryReceivePacket`, `peekNextPacket`, `available`, `index`,
+  `isUnreliable`, `direction`, `get/setRequestPacketAck`, `close`, and coalesced
+  `addPacketReceivedListener(fn)` (fn() then drain). Tested against TS1 `p1`, `p2` and
+  `pipe_check_error`. Values stay raw `MessageElement`s in the core until Lua reads them (D10).
+Next, in order: a
 `host_sim` long-running loop (no leak or queue growth) and a state closed while a callback waits;
 large arrays over wires without table conversion.
 

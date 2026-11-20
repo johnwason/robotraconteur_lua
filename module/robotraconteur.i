@@ -11,11 +11,14 @@
 #include "rrlua/marshal.hpp"
 #include "rrlua/client.hpp"
 #include "rrlua/ops.hpp"
+#include "rrlua/streaming.hpp"
 %}
 
 namespace rl
 {
 class Client;
+class WireConnection;
+class PipeEndpoint;
 %nodefaultctor Node;
 %nodefaultdtor Node;
 class Node
@@ -48,6 +51,58 @@ class Client
     long long addEventListener(lua_State* L, const std::string& name, rl::Arg fn);
     bool removeEventListener(lua_State* L, long long id);
     void setCallback(lua_State* L, const std::string& name, rl::Arg fn);
+    %newobject connectWire;
+    WireConnection* connectWire(lua_State* L, const std::string& name);
+    %newobject connectPipe;
+    PipeEndpoint* connectPipe(lua_State* L, const std::string& name);
+    PipeEndpoint* connectPipe(lua_State* L, const std::string& name, int index);
+    rl::Ret peekWireInValue(lua_State* L, const std::string& name);
+    rl::Ret peekWireOutValue(lua_State* L, const std::string& name);
+    void pokeWireOutValue(const std::string& name, rl::Arg value);
+};
+
+%nodefaultctor WireConnection;
+%nodefaultdtor WireConnection;
+class WireConnection
+{
+  public:
+    ~WireConnection();
+    rl::Ret getInValue(lua_State* L);
+    rl::Ret tryGetInValue(lua_State* L);
+    rl::Ret getOutValue(lua_State* L);
+    rl::Ret tryGetOutValue(lua_State* L);
+    void setOutValue(rl::Arg value);
+    bool inValueValid();
+    bool outValueValid();
+    double getInValueLifespan();
+    void setInValueLifespan(double seconds);
+    double getOutValueLifespan();
+    void setOutValueLifespan(double seconds);
+    std::string direction();
+    long long addValueChangedListener(lua_State* L, rl::Arg fn);
+    bool removeValueChangedListener(lua_State* L, long long id);
+    void close(lua_State* L);
+};
+
+%nodefaultctor PipeEndpoint;
+%nodefaultdtor PipeEndpoint;
+class PipeEndpoint
+{
+  public:
+    ~PipeEndpoint();
+    double sendPacket(rl::Arg value);
+    rl::Ret receivePacket(lua_State* L);
+    rl::Ret tryReceivePacket(lua_State* L);
+    rl::Ret peekNextPacket(lua_State* L);
+    int available();
+    int index();
+    bool isUnreliable();
+    std::string direction();
+    bool getRequestPacketAck();
+    void setRequestPacketAck(bool ack);
+    long long addPacketReceivedListener(lua_State* L, rl::Arg fn);
+    bool removePacketReceivedListener(lua_State* L, long long id);
+    void close(lua_State* L);
 };
 
 %newobject createNode;

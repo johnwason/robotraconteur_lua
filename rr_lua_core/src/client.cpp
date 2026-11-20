@@ -247,6 +247,19 @@ std::shared_ptr<LuaHandlers> DynamicStub::handlers()
     return handlers_;
 }
 
+void DynamicStub::RRInitStub()
+{
+    RR_SHARED_PTR<ServiceStub> self = RR_DYNAMIC_POINTER_CAST<ServiceStub>(shared_from_this());
+    for (const RR_SHARED_PTR<MemberDefinition>& m : objtype->Members)
+    {
+        if (RR_SHARED_PTR<WireDefinition> w = RR_DYNAMIC_POINTER_CAST<WireDefinition>(m))
+            wires_[w->Name] = RR_MAKE_SHARED<LuaWireClient>(w->Name, self, w->Type, w->Direction());
+        else if (RR_SHARED_PTR<PipeDefinition> p = RR_DYNAMIC_POINTER_CAST<PipeDefinition>(m))
+            pipes_[p->Name] =
+                RR_MAKE_SHARED<LuaPipeClient>(p->Name, self, p->Type, p->IsUnreliable(), p->Direction());
+    }
+}
+
 void DynamicStub::RRClose()
 {
     {
@@ -254,7 +267,53 @@ void DynamicStub::RRClose()
         if (handlers_)
             handlers_->closed.store(true);
     }
+    for (auto& p : pipes_)
+        p.second->Shutdown();
+    for (auto& w : wires_)
+        w.second->Shutdown();
     ServiceStub::RRClose();
+}
+
+void DynamicStub::DispatchPipeMessage(const RR_INTRUSIVE_PTR<MessageEntry>& m)
+{
+    auto it = pipes_.find(m->MemberName.str().to_string());
+    if (it == pipes_.end())
+        throw MemberNotFoundException("pipe member not found");
+    it->second->PipePacketReceived(m);
+}
+
+void DynamicStub::DispatchWireMessage(const RR_INTRUSIVE_PTR<MessageEntry>& m)
+{
+    auto it = wires_.find(m->MemberName.str().to_string());
+    if (it == wires_.end())
+        throw MemberNotFoundException("wire member not found");
+    it->second->WirePacketReceived(m);
+}
+
+RR_SHARED_PTR<PipeClientBase> DynamicStub::RRGetPipeClient(boost::string_ref membername)
+{
+    return pipe(membername.to_string());
+}
+
+RR_SHARED_PTR<WireClientBase> DynamicStub::RRGetWireClient(boost::string_ref membername)
+{
+    return wire(membername.to_string());
+}
+
+RR_SHARED_PTR<LuaWireClient> DynamicStub::wire(const std::string& name)
+{
+    auto it = wires_.find(name);
+    if (it == wires_.end())
+        throw MemberNotFoundException("wire '" + name + "' not found in " + objtype->ResolveQualifiedName());
+    return it->second;
+}
+
+RR_SHARED_PTR<LuaPipeClient> DynamicStub::pipe(const std::string& name)
+{
+    auto it = pipes_.find(name);
+    if (it == pipes_.end())
+        throw MemberNotFoundException("pipe '" + name + "' not found in " + objtype->ResolveQualifiedName());
+    return it->second;
 }
 
 void DynamicStub::DispatchEvent(const RR_INTRUSIVE_PTR<MessageEntry>& m)
@@ -369,7 +428,11 @@ RR_SHARED_PTR<ServiceStub> StubFactory::CreateStub(boost::string_ref type, boost
         return context->GetNode()->GetServiceType(servicetype)->CreateStub(type, path, context);
     for (const RR_SHARED_PTR<ServiceEntryDefinition>& e : def_->Objects)
         if (e->Name == objecttype)
-            return RR_MAKE_SHARED<DynamicStub>(path, e, context);
+        {
+            RR_SHARED_PTR<DynamicStub> o = RR_MAKE_SHARED<DynamicStub>(path, e, context);
+            o->RRInitStub(); // as generated factories do: wire and pipe clients
+            return o;
+        }
     throw ServiceException("unknown object type " + type.to_string());
 }
 
@@ -733,6 +796,71 @@ int async_connect_service(lua_State* L, const std::shared_ptr<NodeEntry>& node)
         throw;
     }
     return 1;
+}
+
+// ------------------------------------------------------------------------------------------
+// Wires and pipes
+
+WireConnection* Client::connectWire(lua_State* L, const std::string& name)
+{
+    RR_SHARED_PTR<DynamicStub> s = stub();
+    RR_SHARED_PTR<LuaWireClient> w = s->wire(name);
+    auto c = std::make_shared<Completion<RR_SHARED_PTR<WireConnectionBase> > >(state_queue(L));
+    w->connect(c->handler(), request_timeout(s->RRGetNode()));
+    RR_SHARED_PTR<LuaWireConnection> conn = RR_DYNAMIC_POINTER_CAST<LuaWireConnection>(c->wait(L));
+    if (!conn)
+        throw InvalidOperationException("unexpected wire connection type");
+    return new WireConnection(L, conn, s);
+}
+
+PipeEndpoint* Client::connectPipe(lua_State* L, const std::string& name) { return connectPipe(L, name, -1); }
+
+PipeEndpoint* Client::connectPipe(lua_State* L, const std::string& name, int index)
+{
+    RR_SHARED_PTR<DynamicStub> s = stub();
+    RR_SHARED_PTR<LuaPipeClient> p = s->pipe(name);
+    auto c = std::make_shared<Completion<RR_SHARED_PTR<PipeEndpointBase> > >(state_queue(L));
+    p->connect(index, c->handler(), request_timeout(s->RRGetNode()));
+    RR_SHARED_PTR<LuaPipeEndpoint> e = RR_DYNAMIC_POINTER_CAST<LuaPipeEndpoint>(c->wait(L));
+    if (!e)
+        throw InvalidOperationException("unexpected pipe endpoint type");
+    return new PipeEndpoint(L, e, s);
+}
+
+namespace
+{
+rl::Ret peek_wire(lua_State* L, const RR_SHARED_PTR<DynamicStub>& s, const std::string& name, bool in)
+{
+    RR_SHARED_PTR<LuaWireClient> w = s->wire(name);
+    auto c = std::make_shared<Completion<RR_INTRUSIVE_PTR<RRValue> > >(state_queue(L));
+    std::shared_ptr<Completion<RR_INTRUSIVE_PTR<RRValue> > > cc = c;
+    w->peek(
+        in,
+        [cc](const RR_INTRUSIVE_PTR<RRValue>& v, const TimeSpec&, const RR_SHARED_PTR<RobotRaconteurException>& e) {
+            cc->complete(v, e);
+        },
+        request_timeout(s->RRGetNode()));
+    RR_INTRUSIVE_PTR<MessageElement> el = rr_cast<MessageElement>(c->wait(L));
+    if (!lua_checkstack(L, 8))
+        throw std::runtime_error("Lua stack overflow");
+    unpack_element(L, el, w->type, s->marshal_context());
+    return {1};
+}
+} // namespace
+
+rl::Ret Client::peekWireInValue(lua_State* L, const std::string& name) { return peek_wire(L, stub(), name, true); }
+
+rl::Ret Client::peekWireOutValue(lua_State* L, const std::string& name) { return peek_wire(L, stub(), name, false); }
+
+void Client::pokeWireOutValue(const std::string& name, rl::Arg value)
+{
+    RR_SHARED_PTR<DynamicStub> s = stub();
+    RR_SHARED_PTR<LuaWireClient> w = s->wire(name);
+    RR_INTRUSIVE_PTR<MessageElement> el = pack_element(value.L, value.idx, w->type, s->marshal_context());
+    el->ElementName = "value";
+    auto c = std::make_shared<VoidCompletion>(state_queue(value.L));
+    w->poke(el, c->handler(), request_timeout(s->RRGetNode()));
+    c->wait(value.L);
 }
 
 Client* Node::connectService(lua_State* L, const std::string& url) { return connect_service(L, entry_, url); }

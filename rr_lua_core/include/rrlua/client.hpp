@@ -13,11 +13,13 @@
 #include "rrlua/guard.hpp"
 #include "rrlua/marshal.hpp"
 #include "rrlua/node.hpp"
+#include "rrlua/streaming.hpp"
 
 #include <RobotRaconteur.h>
 
 #include <boost/thread/mutex.hpp>
 
+#include <map>
 #include <memory>
 #include <string>
 
@@ -39,8 +41,15 @@ class DynamicStub : public virtual RobotRaconteur::ServiceStub
     RR_INTRUSIVE_PTR<RobotRaconteur::MessageEntry> CallbackCall(
         const RR_INTRUSIVE_PTR<RobotRaconteur::MessageEntry>& m) RR_OVERRIDE;
     std::string RRType() RR_OVERRIDE;
-    void RRInitStub() RR_OVERRIDE {} // pipes and wires arrive in M3
+    void RRInitStub() RR_OVERRIDE;
     void RRClose() RR_OVERRIDE;
+    void DispatchPipeMessage(const RR_INTRUSIVE_PTR<RobotRaconteur::MessageEntry>& m) RR_OVERRIDE;
+    void DispatchWireMessage(const RR_INTRUSIVE_PTR<RobotRaconteur::MessageEntry>& m) RR_OVERRIDE;
+    RR_SHARED_PTR<RobotRaconteur::PipeClientBase> RRGetPipeClient(boost::string_ref membername) RR_OVERRIDE;
+    RR_SHARED_PTR<RobotRaconteur::WireClientBase> RRGetWireClient(boost::string_ref membername) RR_OVERRIDE;
+
+    RR_SHARED_PTR<LuaWireClient> wire(const std::string& name);
+    RR_SHARED_PTR<LuaPipeClient> pipe(const std::string& name);
 
     // Lua thread: route this stub's events and callbacks to the state that owns queue. The
     // first state to wrap a stub keeps it. Returns the stub's handlers.
@@ -54,6 +63,9 @@ class DynamicStub : public virtual RobotRaconteur::ServiceStub
     boost::mutex m_;
     std::weak_ptr<DispatchQueue> queue_;
     std::shared_ptr<LuaHandlers> handlers_;
+    // Filled by RRInitStub before the stub is shared, read-only afterwards.
+    std::map<std::string, RR_SHARED_PTR<LuaWireClient> > wires_;
+    std::map<std::string, RR_SHARED_PTR<LuaPipeClient> > pipes_;
 };
 
 // Creates DynamicStubs for one service definition.
@@ -136,6 +148,14 @@ class Client
     int async_get_property(lua_State* L);  // obj:asyncGetProperty(handler, name)
     int async_set_property(lua_State* L);  // obj:asyncSetProperty(handler, name, value)
     int async_call_function(lua_State* L); // obj:asyncCallFunction(handler, name, ...)
+
+    // Wires and pipes (waiting with the pump).
+    WireConnection* connectWire(lua_State* L, const std::string& name);
+    PipeEndpoint* connectPipe(lua_State* L, const std::string& name);
+    PipeEndpoint* connectPipe(lua_State* L, const std::string& name, int index);
+    rl::Ret peekWireInValue(lua_State* L, const std::string& name);
+    rl::Ret peekWireOutValue(lua_State* L, const std::string& name);
+    void pokeWireOutValue(const std::string& name, rl::Arg value);
 
     // Events: fn(...) runs during rr.step (or while a blocking call waits) with the event's
     // arguments. Returns an id for removeEventListener.
