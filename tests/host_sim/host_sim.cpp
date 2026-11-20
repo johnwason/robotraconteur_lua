@@ -15,6 +15,9 @@
 //   streaming   (M3) a long frame loop streaming a wire and a pipe with listeners, stepping
 //               only every few frames: the queue and memory stay bounded; then a state closed
 //               while the service waits on its callback closes promptly
+//   service     (M4) a Lua service on a host-owned node with a Lua client on another node over
+//               TCP: the service state closed and recreated with the client connected, the
+//               client's state closed, its node shut down; the other side keeps working
 
 #include "rrlua/lua.hpp"
 #include "rrlua/module.hpp"
@@ -461,6 +464,156 @@ void scenario_streaming()
     server.stop();
 }
 
+const char* const kServiceDef = R"robdef(
+service experimental.host_sim_service
+
+stdver 0.10
+
+object Calc
+    function double add(double a, double b)
+    property int32 generation
+end
+)robdef";
+
+const char* const kServiceScript = R"lua(
+rr = require("robotraconteur")
+pcall(function() hostnode:registerServiceType(DEF) end) -- kept by the host node across states
+svc = hostnode:registerService("calc", "experimental.host_sim_service.Calc", {
+  callFunction = function(name, a, b) return a + b end,
+  getProperty = function(name) return GENERATION end,
+})
+function frame() return rr.step() end
+)lua";
+
+const char* const kCalcClientScript = R"lua(
+rr = require("robotraconteur")
+node = rr.createNode()
+function connect() c = node:connectService(URL) end
+-- Start a call; the host steps both states until it completes. A call to a closed service
+-- fails either at once (the client already saw the disconnect) or when its reply arrives.
+function start(a, b)
+  failed = not pcall(function() op = c:asyncCallFunction(nil, "add", a, b) end)
+end
+function frame() rr.step(); return failed or (op and op:isDone()) end
+function result()
+  if failed then return -1 end
+  local ok, v = pcall(function() return op:result() end)
+  if ok then return v end
+  return -1
+end
+)lua";
+
+// Step the given states until the client's op is done (or a timeout); returns its result.
+double call_add(lua_State* client, std::vector<lua_State*> others, double a, double b)
+{
+    lua_getglobal(client, "start");
+    lua_pushnumber(client, a);
+    lua_pushnumber(client, b);
+    if (lua_pcall(client, 2, 0, 0) != 0)
+    {
+        fail(std::string("start: ") + lua_tostring(client, -1));
+        lua_pop(client, 1);
+        return -2;
+    }
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while (std::chrono::steady_clock::now() < deadline)
+    {
+        for (lua_State* o : others)
+            call_number(o, "frame");
+        lua_getglobal(client, "frame");
+        if (lua_pcall(client, 0, 1, 0) != 0)
+        {
+            fail(std::string("client frame: ") + lua_tostring(client, -1));
+            lua_pop(client, 1);
+            return -2;
+        }
+        bool done = lua_toboolean(client, -1) != 0;
+        lua_pop(client, 1);
+        if (done)
+            return call_number(client, "result");
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    fail("call did not complete");
+    return -2;
+}
+
+lua_State* start_service_state(const RR_SHARED_PTR<RobotRaconteur::RobotRaconteurNode>& host, int generation)
+{
+    lua_State* L = open_state();
+    run(L, "rr = require('robotraconteur')", "require");
+    rl::push_borrowed_node(L, host);
+    lua_setglobal(L, "hostnode");
+    lua_pushstring(L, kServiceDef);
+    lua_setglobal(L, "DEF");
+    lua_pushinteger(L, generation);
+    lua_setglobal(L, "GENERATION");
+    run(L, kServiceScript, "service state");
+    return L;
+}
+
+lua_State* start_client_state(const std::string& url)
+{
+    lua_State* L = open_with_url(url);
+    run(L, kCalcClientScript, "client state");
+    run(L, "connect()", "connect");
+    return L;
+}
+
+void scenario_service()
+{
+    // The host's node, with a TCP server the host starts; Lua states come and go.
+    auto host = RR_MAKE_SHARED<RobotRaconteur::RobotRaconteurNode>();
+    host->SetNodeName("experimental.host_sim_service_host");
+    rl::init_node(host);
+    auto tcp = RR_MAKE_SHARED<RobotRaconteur::TcpTransport>(host);
+    tcp->StartServer(0);
+    host->RegisterTransport(tcp);
+    std::string url = "rr+tcp://localhost:" + std::to_string(tcp->GetListenPort()) + "?service=calc";
+
+    // 1. A Lua service on the host node and a Lua client on its own node, over TCP.
+    lua_State* S = start_service_state(host, 1);
+    lua_State* C = start_client_state(url);
+    if (call_add(C, {S}, 1, 2) != 3)
+        fail("first call");
+
+    // 2. Close the service's state with the client connected: no crash; the client's next call
+    // fails cleanly, and the client state keeps working.
+    lua_close(S);
+    double r = call_add(C, {}, 1, 2);
+    if (r != -1)
+        fail("call to a closed service returned " + std::to_string(r));
+
+    // 3. Recreate the service state (script reload): the service is back on the host node.
+    for (int gen = 2; gen <= 4; ++gen)
+    {
+        S = start_service_state(host, gen);
+        run(C, "connect()", "reconnect");
+        if (call_add(C, {S}, gen, 10) != gen + 10)
+            fail("call after recreating the service, generation " + std::to_string(gen));
+        if (gen < 4)
+            lua_close(S);
+    }
+
+    // 4. Close the client's state while connected (its owned node shuts down): the service keeps
+    // serving a new client.
+    lua_close(C);
+    lua_State* C2 = start_client_state(url);
+    if (call_add(C2, {S}, 20, 22) != 42)
+        fail("call from a new client after the old client's state closed");
+
+    // 5. Shut the client's node down from Lua while connected; the service is unaffected.
+    run(C2, "node:shutdown()", "client node shutdown");
+    lua_State* C3 = start_client_state(url);
+    if (call_add(C3, {S}, 5, 5) != 10)
+        fail("call after a client node shut down");
+
+    lua_close(C2);
+    lua_close(C3);
+    lua_close(S);
+    host->Shutdown();
+    std::printf("service: a Lua service survived 4 state cycles and its clients' states closing\n");
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -474,9 +627,11 @@ int main(int argc, char** argv)
         scenario_connection();
     else if (std::strcmp(scenario, "streaming") == 0)
         scenario_streaming();
+    else if (std::strcmp(scenario, "service") == 0)
+        scenario_service();
     else
     {
-        std::fprintf(stderr, "usage: %s states|borrowed|connection|streaming\n", argv[0]);
+        std::fprintf(stderr, "usage: %s states|borrowed|connection|streaming|service\n", argv[0]);
         return 2;
     }
     std::printf("%s: %d failures\n", scenario, failures);

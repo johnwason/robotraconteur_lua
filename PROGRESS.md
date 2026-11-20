@@ -23,7 +23,7 @@ locally on Lua 5.4.9 and LuaJIT 2.1, 9 tests each.
 | M2.3 `rr.array`, marshalling | done | Every type, including multidim arrays of pods and namedarrays, round trips through the real wire format and against the C++ test server (TS1, TS3, TS5) |
 | M2.4 Connect, properties, functions, objrefs | done, pending sanitizers | TS1, TS3 and TS5 pass on both runtimes; full CI green except the two RR core sanitizer findings (see In progress) |
 | M3 Client streaming and async | done, sanitizer CI pending core fix | Events, callbacks, wires, pipes, async ops, `rr.await`, nested-wait detection; `host_sim streaming` and the large-array check pass on both runtimes |
-| M4 Server core | in progress | Service types, TCP server, services with properties, functions, events, objref registry, wire broadcasters and receivers, pipes done; Python client and `host_sim` scenarios next |
+| M4 Server core | done locally, CI pending | Services with properties, functions, events, objref registry, wire broadcasters and receivers, pipes; Python client and `host_sim service` pass on both runtimes |
 | M5 Remaining parity | not started | |
 | M6 CoppeliaSim slice | human gate | Install and licensing needed |
 | M7 Tesseract integration | human gate | Confirm demand first |
@@ -62,6 +62,13 @@ child object's wire server exists, which is when a client first opens that objre
 `endpointCount`). RR core finding: a broadcaster's initial value is sent before the connect reply
 and every RR client drops it (`docs/upstream-proposals/wire-initial-value-before-connect-reply.md`);
 the Lua client works around it by peeking once after connecting.
-Next: a Python client exercising every member kind; `host_sim` service scenarios (state closed with
-connected clients; a service surviving its state being closed and recreated on a host node).
+Done (M4.3): `tests/server/test_python_client.lua` serves the test service from Lua while RR
+core's Python client (the pinned peer, `RRLUA_PYTHON`) checks properties, functions, errors,
+events, objrefs, wire broadcaster and receiver, and pipes, on both runtimes. `host_sim service`:
+a Lua service on a host-owned node and a Lua client on its own node over TCP; the service's state
+is closed with the client connected (the client's next call fails cleanly) and recreated three
+times (the client reconnects and calls), then the client's state is closed and another client's
+node is shut down while connected; the service keeps serving new clients.
+M4 acceptance: every item passes locally on both runtimes; a full sanitizer CI run is next
+(expected to show only the RR core findings).
 
