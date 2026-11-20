@@ -9,6 +9,7 @@
 // usage: teardown_stress <iterations> <threads>   (LUA_CPATH must find rrlua_m0)
 
 #include "rrlua/lua.hpp"
+#include "rrlua/thread_pool.hpp"
 
 #include <RobotRaconteur.h>
 
@@ -66,7 +67,7 @@ void rr_node_cycle()
     try
     {
         auto node = RR_MAKE_SHARED<RobotRaconteur::RobotRaconteurNode>();
-        node->Init();
+        rl::init_node(node);
         auto intra = RR_MAKE_SHARED<RobotRaconteur::IntraTransport>(node);
         intra->StartServer();
         node->RegisterTransport(intra);

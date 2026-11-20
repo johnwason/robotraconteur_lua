@@ -1,8 +1,10 @@
 # Host-neutral C++ binding core (static library, CLAUDE.md D7).
 
-add_library(rr_lua_core STATIC src/guard.cpp)
+find_package(RobotRaconteur REQUIRED)
+
+add_library(rr_lua_core STATIC src/guard.cpp src/thread_pool.cpp)
 target_include_directories(rr_lua_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_link_libraries(rr_lua_core PUBLIC rrlua_lua_headers)
+target_link_libraries(rr_lua_core PUBLIC rrlua_lua_headers RobotRaconteurCore)
 
 # lua-compat-5.3 C sources, compiled in with a private prefix so they never clash with
 # a host's own copy.

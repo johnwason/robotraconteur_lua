@@ -49,6 +49,16 @@ None.
 
 Record the date, the evidence, and what changed.
 
+- 2026-11-20: Every node the binding creates is initialized with `rl::init_node` (hard rule
+  "State teardown" updated). Evidence: the first GitHub ASan run (scratch run 44694486971) of
+  `teardown_stress` reported LeakSanitizer leaks: 3 of 80 nodes, 61,565 bytes in 467 allocations,
+  all indirect. RR core's `ThreadPool::Shutdown` leaves queued handlers that hold the node in its
+  `io_context`, a cycle; and `StartPeriodicCleanupTask` can arm a timer after `Shutdown()` cancelled
+  it. `rl::ThreadPool` drains queued handlers after the base shutdown, and `rl::init_node` waits
+  until the cleanup task has run. New test `node_release`: RR's pool leaks 30 of 30 nodes; the drain
+  alone still leaked 0–3 of 10; drain plus init wait leaked 0 of 180 over six runs. Upstream
+  proposal with patch: `docs/upstream-proposals/threadpool-shutdown-pending-handlers.md`.
+
 - 2026-11-20: Sanitizers run on GitHub, never locally, at the project owner's direction ("do not
   attempt tsan locally, use johnwason/github-actions-scratch on github with orphan branches"). Local
   TSan aborted at startup with `FATAL: ThreadSanitizer: unexpected memory mapping` (GCC 13 TSan vs.
