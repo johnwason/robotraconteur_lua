@@ -54,7 +54,25 @@ Next, in order:
 3. Done: `host_sim connection` closes states with live connections and objrefs (3 cycles) against
    `librobotraconteur_test_server_lib`, and the service keeps working. The `IntraTransport` check
    moved to M4 (see "Decisions and plan changes").
-4. Full `scripts/remote-ci.sh` run (sanitizers) for the M2 acceptance.
+4. Full `scripts/remote-ci.sh` run 44707216414 (at `a9f1d18`): secret scan and `verify` green;
+   **both sanitizer jobs fail. Fix these first:**
+   - **ASan/LSan, `host_sim connection`:** 1,433,777 bytes in 8,364 allocations leaked, all
+     indirect (a cycle). The roots include service definitions parsed by `rl::StubFactory`
+     (`client.cpp:69`, from `DynamicStubFactory::CreateServiceFactories` during
+     `ClientContext::AsyncConnectService7`), so a node closed with live connections is not freed.
+     Theory: `ClientContext` and its `DynamicStub`s hold each other, and node shutdown with
+     connections still open does not break it, or a queued handler holds the context. Next step:
+     reproduce deterministically like `node_release` (connect, shut the node down without closing,
+     check a `weak_ptr` to the node and the stub) against `librobotraconteur_test_server_lib`.
+     About 107 of the leak reports point into the test server library's own RR copy; check if they
+     are separate and suppress them if they are not ours.
+   - **TSan, `servicetest.ts1`, `servicetest.ts3`, `host_sim connection`:** "lock-order inversion
+     (potential deadlock)" between a `boost::mutex` and a `boost::recursive_mutex`, both taken in RR
+     core under `ClientContext::MessageEntryReceived` (`Client.cpp:1208`) on pool threads during
+     connection setup. Get the full stacks from the job log (`scripts/ci-wait.sh` prints the run;
+     the GitHub job log API gives the text), decide whether the binding's factory or stub causes the
+     order (for example taking a lock in `CreateStub`) or whether it is RR core's; if it is core's,
+     write an upstream proposal and add a narrow TSan suppression with the explanation here.
 
 ## Blocked / needs a human
 
