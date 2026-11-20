@@ -94,6 +94,7 @@ class EventTask : public Task
         RR_SHARED_PTR<EventDefinition> ev = find_member<EventDefinition>(s->objtype, name, "event");
         MarshalContext ctx = s->marshal_context();
         std::vector<LuaHandlers::Listener> listeners = it->second;
+        std::string first_error;
         for (const LuaHandlers::Listener& l : listeners)
         {
             if (l.since >= seq_)
@@ -106,8 +107,19 @@ class EventTask : public Task
                 continue;
             lua_rawgeti(L, LUA_REGISTRYINDEX, l.ref);
             int n = push_args(L, m_, ev->Parameters, ctx);
-            call_lua(L, n, 0);
+            // Every listener runs; the first error is raised after the last one.
+            try
+            {
+                call_lua(L, n, 0);
+            }
+            catch (const LuaError& e)
+            {
+                if (first_error.empty())
+                    first_error = e.what();
+            }
         }
+        if (!first_error.empty())
+            throw LuaError(first_error);
     }
 
   private:

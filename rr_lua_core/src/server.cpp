@@ -472,7 +472,14 @@ RR_INTRUSIVE_PTR<MessageEntry> LuaServiceSkel::queue_request(Kind kind, const RR
     if (kind == Kind::function)
         member<FunctionDefinition>(obj->type, name, "function");
     else
-        member<PropertyDefinition>(obj->type, name, "property");
+    {
+        RR_SHARED_PTR<PropertyDefinition> p = member<PropertyDefinition>(obj->type, name, "property");
+        // As generated skels do: the definition's direction is enforced before Lua sees it.
+        if (kind == Kind::set && p->Direction() == MemberDefinition_Direction_readonly)
+            throw ReadOnlyMemberException("property '" + name + "' is read only");
+        if (kind == Kind::get && p->Direction() == MemberDefinition_Direction_writeonly)
+            throw WriteOnlyMemberException("property '" + name + "' is write only");
+    }
     std::shared_ptr<DispatchQueue> q = obj->queue.lock();
     if (!q)
         throw OperationAbortedException("the Lua service's state has closed");

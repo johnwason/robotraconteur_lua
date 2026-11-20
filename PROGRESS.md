@@ -24,7 +24,7 @@ locally on Lua 5.4.9 and LuaJIT 2.1, 9 tests each.
 | M2.4 Connect, properties, functions, objrefs | done, pending sanitizers | TS1, TS3 and TS5 pass on both runtimes; full CI green except the two RR core sanitizer findings (see In progress) |
 | M3 Client streaming and async | done, sanitizer CI pending core fix | Events, callbacks, wires, pipes, async ops, `rr.await`, nested-wait detection; `host_sim streaming` and the large-array check pass on both runtimes |
 | M4 Server core | done, sanitizer CI pending core fix | Services with properties, functions, events, objref registry, wire broadcasters and receivers, pipes; Python client and `host_sim service` pass on both runtimes |
-| M5 Remaining parity | in progress | Generators, numeric memories, subscriptions, discovery, authentication done; MATLAB port and TypeScript/Racket review next |
+| M5 Remaining parity | done locally, CI pending | Generators, numeric memories, subscriptions, discovery, authentication; MATLAB coverage ported; TypeScript/Racket review done with gaps listed |
 | M6 CoppeliaSim slice | human gate | Install and licensing needed |
 | M7 Tesseract integration | human gate | Confirm demand first |
 
@@ -95,5 +95,39 @@ service properties/functions/structs. Ported now: TS1 varvalue properties (`var_
 `var_struct`, mutation-checked) and `nulltest`; the empty-array checks (`d2`, `i32_2`, `str1`,
 `list_d1`, TS3 `testnamedarray3` marshal without a DataTypeError); TS3 bool memories `c_m5`/`c_m6`.
 Not ported (gap): `pod_m1`, `pod_m2`, `namedarray_m1` (pod and namedarray memories not supported).
-Next: the TypeScript/Racket test review (M5 acceptance).
+Done (M5.6, TypeScript and Racket test review, 2026-11-20): every client and service test case
+in the pinned `robotraconteur_typescript`, `robotraconteur_typescript_node` and
+`robotraconteur_racket` checkouts was classified as covered, portable or not applicable.
+- Ported now: TS3 `nolock_test` (server-held lock: locked members raise `ObjectLocked`,
+  `[nolock]`/`[nolockread]` members and memories behave as in the C++ `TestNoLock`); TS1
+  `broadcastpipe` and `broadcastwire` streaming; `i32_huge` (10 MB property); 200 concurrent async
+  calls; connection failures (refused port, unknown service, wrong node name); misuse errors
+  (double wire connect, wrong member kinds, `getInValue` before a value, wrong-typed wire and pipe
+  values); string objref indexes with characters that need escaping; event listener isolation
+  (every listener runs, the first error is raised afterwards; this changed the binding); Lua
+  service checks: read-only property set raises `ReadOnlyMember` (the binding now enforces
+  property direction before Lua runs, as generated skels do), wire direction on peek and poke,
+  RR's `RobotRaconteurServiceIndex` lists the Lua service, `findServiceByType` with no match,
+  `next()` after the end, and closing a service with a client connected.
+- Differences from the TypeScript client, recorded rather than ported: RR core's clients
+  acknowledge a broadcast pipe packet on arrival, not when Lua consumes it, so a broadcaster's
+  backlog does not throttle a client that never drains its endpoint (packets queue until Lua
+  reads them); a second `connectWire` on a connected wire fails with RR core's bare
+  `std::exception` text instead of "Already connected".
+- Portable, not done yet (gaps): subscription reconnect after a server restart (needs restarting
+  the test server on the same port or a TCP proxy); a server that accepts and never answers
+  (timeout, not hang); the legacy `tcp://host:port/node/service` URL; an idle heartbeat
+  (`rr.sleep(7)` then a call); typed array coercion of tables and other element types into
+  `double[]`; pipe endpoint index rules on a Lua service; more value types on the Lua service
+  (`int32[]`, varvalue, string maps, a string-indexed objref with `.` and spaces); TS5 generators
+  `f4`/`f5`/`f6`/`err_func3`, whose C++ test server implementations throw `NotImplemented`.
+- Not applicable: features not implemented (object and monitor locks, service attributes,
+  exception subnames and params, constants, connecting by implemented type, the server calling
+  client callbacks, subscription filters and service-info subscriptions, wire/pipe close
+  callbacks and ack listeners, a full Lua TestService1/3 for RR core's pytest suite, which needs
+  locks, attributes and server-side callbacks); transports out of scope (TLS, WebSocket, browser,
+  IPv6 zones); implementation-internal unit tests (packing, messages, URL selection); external
+  example interop needing packages that are not pinned.
+M5 acceptance: the MATLAB coverage is ported and the TypeScript/Racket review is done, with the
+gaps above; a full sanitizer CI run is next.
 

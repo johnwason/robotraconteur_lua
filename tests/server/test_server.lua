@@ -250,6 +250,36 @@ t.check("a Lua service with a password file", function()
   sec:close()
 end)
 
+-- Ported from the TypeScript (Node) service tests (see PROGRESS.md, M5 review).
+t.check("member directions, service index, generator end, closing with a client connected", function()
+  t.raises(function() c:setProperty("name", "x") end, "ReadOnlyMember")
+  t.raises(function() c:pokeWireOutValue("state", { 1 }) end, "ReadOnly")
+  t.raises(function() c:peekWireInValue("command") end) -- write-only: no in value to peek
+  -- RR's built-in service index lists the Lua service.
+  local idx = cnode:connectService("rr+tcp://localhost:" .. port .. "?service=RobotRaconteurServiceIndex")
+  local services = idx:callFunction("GetLocalNodeServices")
+  local found
+  for _, info in pairs(services) do
+    if info.Name == "svc" then found = info end
+  end
+  t.truthy(found, "svc listed in the service index")
+  t.eq(found.RootObjectType, "experimental.lua_server_test.Root")
+  idx:close()
+  t.eq(#cnode:findServiceByType("experimental.no_such.Type", 0.5), 0)
+  local g = c:callGenerator("count", 1)
+  t.eq(g:next(), 1)
+  t.raises(function() g:next() end, "StopIteration")
+  t.raises(function() g:next() end, "StopIteration")
+  -- Closing a service disconnects its clients.
+  local extra = server:registerService("extra", "experimental.lua_server_test.Child",
+    { getProperty = function() return 5 end })
+  local ec = cnode:connectService("rr+tcp://localhost:" .. port .. "?service=extra")
+  t.eq(ec:getProperty("id"), 5)
+  extra:close()
+  rr.sleep(0.2)
+  t.raises(function() ec:getProperty("id") end)
+end)
+
 t.check("closing the service", function()
   c:close()
   svc:close(); svc:close()

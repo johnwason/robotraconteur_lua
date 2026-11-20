@@ -536,6 +536,84 @@ t.check("empty arrays marshal (MATLAB test port)", function()
   end
 end)
 
+-- Ported from the TypeScript and Racket client tests (see PROGRESS.md, M5 review).
+t.check("broadcast pipe flow control and broadcast wire streaming", function()
+  local e = r:connectPipe("broadcastpipe")
+  rr.sleep(1)
+  -- RR core's clients acknowledge a broadcast packet when it arrives, not when Lua consumes it,
+  -- so the broadcaster's backlog (3) does not throttle a client that does not drain its queue
+  -- (the TypeScript client acknowledges on consume). Packets queue up until Lua drains them.
+  local n = e:available()
+  t.truthy(n >= 1, "packets received: " .. n)
+  while e:tryReceivePacket() do end
+  wait_for(function() return e:available() > 0 end, "packets after consuming the backlog")
+  e:close()
+  local w = r:connectWire("broadcastwire")
+  local changes = 0
+  w:addValueChangedListener(function() changes = changes + 1 end)
+  wait_for(function() return w:inValueValid() end, "the broadcast wire value")
+  local v = w:getInValue(); t.truthy(v >= 0 and v <= 100, "value " .. tostring(v))
+  rr.sleep(0.3)
+  t.truthy(changes > 0, "the value keeps changing")
+  w:close()
+end)
+
+t.check("a large property (10 MB) and many concurrent async calls", function()
+  local x = r:getProperty("i32_huge")
+  t.eq(x:numel(), 2621440); t.eq(x[1], 0); t.eq(x[2621440], 2621439)
+  local ops = {}
+  for i = 1, 200 do ops[i] = r:asyncGetProperty(nil, i % 2 == 0 and "d1" or "str1") end
+  for i = 1, 200 do
+    local v = rr.await(ops[i])
+    if i % 2 == 0 then t.eq(v, 12.345) else t.eq(type(v), "string") end
+  end
+end)
+
+t.check("connection failures", function()
+  local t0 = os.time()
+  t.raises(function() node:connectService("rr+tcp://localhost:1?service=RobotRaconteurTestService") end)
+  t.truthy(os.time() - t0 <= 2, "refused quickly")
+  t.raises(function() node:connectService(st.url("no_such_service")) end, "ServiceNotFound")
+  t.raises(function()
+    node:connectService("rr+tcp://localhost:" .. st.port .. "?nodename=wrong_node&service=RobotRaconteurTestService")
+  end)
+end)
+
+t.check("misuse errors", function()
+  local w = r:connectWire("w1")
+  t.raises(function() r:connectWire("w1") end) -- RR core reports a bare std::exception here
+  w:close()
+  t.raises(function() r:connectWire("d1") end, "not found")
+  t.raises(function() r:getProperty("func3") end)
+  t.raises(function() r:getObjRef("d1") end)
+  t.raises(function() r:peekWireInValue("d1") end, "not found")
+  t.raises(function() r:addEventListener("d1", print) end)
+  t.raises(function() r:setCallback("ev1", print) end)
+  local w2 = r:connectWire("w2")
+  t.raises(function() w2:getInValue() end, "not set")
+  t.raises(function() w2:setOutValue({ mydat = "not numbers" }) end)
+  w2:close()
+  local p = r:connectPipe("p1")
+  t.raises(function() p:sendPacket("text") end)
+  p:close()
+  -- string objref indexes with characters that need escaping
+  for _, ind in ipairs({ "sp ace/slash%?#[]", "caf\195\169 \240\159\152\129" }) do
+    t.eq(r:getObjRef("o4", ind):getType(), "com.robotraconteur.testing.TestService1.sub1")
+  end
+end)
+
+t.check("event listeners: every listener runs, the first error is raised", function()
+  rr.sleep(0.3)
+  local second = 0
+  local a = r:addEventListener("ev1", function() error("first listener failed") end)
+  local b = r:addEventListener("ev1", function() second = second + 1 end)
+  r:callFunction("func1")
+  t.raises(function() for _ = 1, 100 do rr.sleep(0.02) end end, "first listener failed")
+  t.eq(second, 1, "the second listener still ran")
+  r:removeEventListener(a); r:removeEventListener(b)
+  t.eq(r:callFunction("meaning_of_life"), 42)
+end)
+
 t.check("close", function()
   r:close(); r:close()
   t.raises(function() r:getProperty("d1") end, "client has been closed")
