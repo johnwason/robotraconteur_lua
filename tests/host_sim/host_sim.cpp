@@ -9,6 +9,9 @@
 //   states    several states stepping; one closed while threads still post to it, then
 //             recreated; nodes owned by a closed state are shut down, others unaffected
 //   borrowed  a host-owned node borrowed by two states survives either state closing
+//   connection  states with live connections to RR core's C++ test service (loaded from
+//               librobotraconteur_test_server_lib, path in RRLUA_TEST_SERVER_LIB) are closed
+//               without disconnecting, several times; the service keeps working
 
 #include "rrlua/lua.hpp"
 #include "rrlua/module.hpp"
@@ -16,8 +19,11 @@
 
 #include <RobotRaconteur.h>
 
+#include <dlfcn.h>
+
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -180,6 +186,88 @@ void scenario_borrowed()
     std::printf("borrowed: host node survived both states closing\n");
 }
 
+void scenario_connection()
+{
+    const char* lib = std::getenv("RRLUA_TEST_SERVER_LIB");
+    if (!lib || !*lib)
+    {
+        fail("RRLUA_TEST_SERVER_LIB not set");
+        return;
+    }
+    // RTLD_LOCAL: the library carries its own copy of RR core, which must stay separate.
+    void* h = dlopen(lib, RTLD_NOW | RTLD_LOCAL);
+    if (!h)
+    {
+        fail(std::string("dlopen: ") + dlerror());
+        return;
+    }
+    using start_fn = int32_t (*)(const char*, uint32_t);
+    using url_fn = int32_t (*)(const char*, uint32_t, char*, uint32_t*);
+    using stop_fn = int32_t (*)();
+    auto start = reinterpret_cast<start_fn>(dlsym(h, "robotraconteur_test_server_lib_start"));
+    auto get_url = reinterpret_cast<url_fn>(dlsym(h, "robotraconteur_test_server_lib_get_service_url"));
+    auto stop = reinterpret_cast<stop_fn>(dlsym(h, "robotraconteur_test_server_lib_shutdown"));
+    if (!start || !get_url || !stop)
+    {
+        fail("test server library symbols missing");
+        return;
+    }
+    const char* name = "experimental.host_sim_test_server";
+    if (start(name, static_cast<uint32_t>(std::strlen(name))) != 0)
+    {
+        fail("test server did not start");
+        return;
+    }
+    char url[1024];
+    uint32_t url_len = sizeof url;
+    const char* svc = "RobotRaconteurTestService";
+    if (get_url(svc, static_cast<uint32_t>(std::strlen(svc)), url, &url_len) != 0)
+    {
+        fail("no service URL");
+        stop();
+        return;
+    }
+    std::string service_url(url, url_len);
+    std::printf("connection: service at %s\n", service_url.c_str());
+
+    for (int cycle = 0; cycle < 3; ++cycle)
+    {
+        std::vector<lua_State*> states;
+        for (int i = 0; i < 2; ++i)
+        {
+            lua_State* L = open_state();
+            lua_pushlstring(L, service_url.data(), service_url.size());
+            lua_setglobal(L, "URL");
+            run(L,
+                "rr = require('robotraconteur')\n"
+                "node = rr.createNode()\n"
+                "c = node:connectService(URL)\n"
+                "assert(c:getProperty('d1') ~= nil)\n"
+                "for i = 1, 20 do c:callFunction('meaning_of_life') end\n"
+                "o = c:getObjRef('o1')\n",
+                "connect");
+            states.push_back(L);
+        }
+        // Simulation stop: close the states with their connections and objrefs still live.
+        for (lua_State* L : states)
+            lua_close(L);
+    }
+
+    // The service is unaffected: a fresh state still talks to it.
+    lua_State* L = open_state();
+    lua_pushlstring(L, service_url.data(), service_url.size());
+    lua_setglobal(L, "URL");
+    run(L,
+        "local rr = require('robotraconteur')\n"
+        "local c = rr.createNode():connectService(URL)\n"
+        "assert(c:callFunction('meaning_of_life') == 42)\n"
+        "c:close()\n",
+        "after closes");
+    lua_close(L);
+    stop();
+    std::printf("connection: 3 cycles of closing states with live connections\n");
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -189,9 +277,11 @@ int main(int argc, char** argv)
         scenario_states();
     else if (std::strcmp(scenario, "borrowed") == 0)
         scenario_borrowed();
+    else if (std::strcmp(scenario, "connection") == 0)
+        scenario_connection();
     else
     {
-        std::fprintf(stderr, "usage: %s states|borrowed\n", argv[0]);
+        std::fprintf(stderr, "usage: %s states|borrowed|connection\n", argv[0]);
         return 2;
     }
     std::printf("%s: %d failures\n", scenario, failures);

@@ -44,13 +44,16 @@ vector reader (`rr._testVector`), and TestService1 properties (all numeric types
 64-bit boxes, string, struct from the server), functions, remote exceptions and objrefs against
 `robotraconteur_test_server` (`tests/servicetest/test_ts1.lua`, `RUN_SERIAL`, port per runtime).
 Next, in order:
-1. Rest of TestService1 from `ServiceTestClient.py`: struct to the server, map, list and varvalue
-   properties, `struct3`, the rest of `TestObjRefs` (`o6_op`).
-2. TestService3 (`RobotRaconteurTestService2`: pods, namedarrays, enums, cdouble, bool) from
-   `ServiceTestClient2.py`, and TestService5 from `ServiceTestClient3.py`, skipping streaming members
-   (M3).
-3. `host_sim`: close a state with a live connection; two nodes over `IntraTransport` (a C++ service
-   on a host node, Lua client in a state), shutting one down or closing its state leaves the other.
+1. Done for TestService1 properties, functions, objrefs. Left: the rest of `TestObjRefs` (`o6_op`).
+2. TestService3: enums, complex, bools and exceptions done (`test_ts3.lua`). Left: pods and
+   namedarrays, which need a Lua port of the LFSR fill/verify helpers in
+   `test/python/RobotRaconteurTest/service_test_util.py` (`ServiceTest2_fill_testpod1`, ...) and
+   multidim namedarray arrays in the marshaller (`testnamedarray4/5`); then TestService5 from
+   `ServiceTestClient3.py`, skipping streaming members (M3). Exception subnames and params are not
+   exposed yet (Lua errors are strings).
+3. Done: `host_sim connection` closes states with live connections and objrefs (3 cycles) against
+   `librobotraconteur_test_server_lib`, and the service keeps working. The `IntraTransport` check
+   moved to M4 (see "Decisions and plan changes").
 4. Full `scripts/remote-ci.sh` run (sanitizers) for the M2 acceptance.
 
 ## Blocked / needs a human
@@ -60,6 +63,12 @@ None.
 ## Decisions and plan changes
 
 Record the date, the evidence, and what changed.
+
+- 2026-11-20: Moved the M2 acceptance check "two nodes in one process talk over `IntraTransport`" to
+  M4. It needs a service on the binding's own copy of RR core in the same process: RR's
+  `librobotraconteur_test_server_lib` carries its own static RR copy, so its intra transport is not
+  shared with ours, and the binding cannot serve until M4. Writing a throwaway C++ service with
+  generated thunks only for this check was judged not worth it.
 
 - 2026-11-20: Settled the open type mapping rows (M2) after comparing the TypeScript value types
   guide and the Racket README. Same as TypeScript: complex as `{real, imag}`, pods and namedarrays as
@@ -222,6 +231,11 @@ Out of scope for now. Do not act on these without a plan change.
 
 Newest first. Each entry: date, machine-independent summary, what was verified and how.
 
+- 2026-11-20: M0 done; M2.1–M2.3 implemented, M2.4 largely implemented. Verified with `verify.sh`
+  on both runtimes (12 tests each: module, arrays, marshalling round trips through the wire format,
+  `host_sim` states/borrowed/connection, and TestService1 and TestService3 against RR's C++ test
+  server with values from the test vector blob, the server validating what we send) and green
+  quick scratch CI runs. Remaining for M2 is listed under "In progress".
 - 2026-11-20: M0.5 done. Sanitizers moved to GitHub at the project owner's direction
   (`scripts/remote-sanitizers.sh`, scratch repository, orphan branches). First run (44694486971):
   `verify.sh` and TSan passed, ASan/LSan found RR core leaking shut-down nodes. Worked around with

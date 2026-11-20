@@ -28,6 +28,7 @@ configure_and_test() {
     -DRRLUA_COMPAT53_DIR="$DEPS/src/lua-compat-5.3" \
     -DRRLUA_TEST_SERVER="$DEPS/rr/test/robotraconteur_test_server" \
     -DRRLUA_TEST_VECTORS="$DEPS/src/robotraconteur/test/data/test_vectors.bin" \
+    -DRRLUA_TEST_SERVER_LIB="$DEPS/rr/test/librobotraconteur_test_server_lib.so" \
     -DCMAKE_PREFIX_PATH="$DEPS/rr"
   echo "== $flavor: build"
   cmake --build "$bdir" -j "$JOBS"

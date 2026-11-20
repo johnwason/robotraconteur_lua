@@ -28,6 +28,7 @@ set(RRLUA_LUA_INTERPRETER "" CACHE FILEPATH "Interpreter that runs the Lua tests
 set(RRLUA_COMPAT53_DIR "" CACHE PATH "lua-compat-5.3 source checkout")
 set(RRLUA_TEST_SERVER "" CACHE FILEPATH "RR core's robotraconteur_test_server, for client tests")
 set(RRLUA_TEST_VECTORS "" CACHE FILEPATH "RR core's test/data/test_vectors.bin")
+set(RRLUA_TEST_SERVER_LIB "" CACHE FILEPATH "RR core's librobotraconteur_test_server_lib.so")
 
 option(RRLUA_BUILD_TESTS "Build tests" ON)
 option(RRLUA_SANITIZER_BUILD
