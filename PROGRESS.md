@@ -16,7 +16,7 @@ pushes.
 | M0.2 `bootstrap.sh` | done | All steps ran in the container (in two passes after fixes); stamps make reruns no-ops |
 | M0.3 `verify.sh` | done | `--network none`; static checks (singleton, absolute paths), then both runtimes |
 | M0.4 Trivial module, error guard | done | `tests/m0`; numbers under Measurements |
-| M0.5 Sanitizer builds and teardown stress | blocked | ASan+UBSan+LSan clean after the `-z nodelete` fix; TSan cannot start here (see Blocked) |
+| M0.5 Sanitizer builds and teardown stress | in progress | ASan+UBSan+LSan clean locally after the `-z nodelete` fix; TSan moved to GitHub (`scripts/remote-sanitizers.sh`) |
 | M0.6 GitHub Actions CI | in progress | `ci.yml` written; YAML parses; not run until the human pushes |
 | M1 Numerics | removed | Dropped from scope 2026-11-11; see "Decisions and plan changes" |
 | M2.1 Dispatch queue, `rr.step` | not started | |
@@ -34,7 +34,7 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
 
 ## Next
 
-M0.5 TSan is blocked on a human decision (see Blocked). Then M0.6 once CI has run
+Finish M0.5 with `scripts/remote-sanitizers.sh` (TSan and ASan on GitHub). Then M0.6 once CI has run
 on `dev`, and confirm M0 acceptance from a clean clone. Then M2.1.
 
 ## In progress
@@ -43,22 +43,19 @@ None.
 
 ## Blocked / needs a human
 
-- **M0.5 TSan run (2026-11-11).** The TSan build of RR core and the binding succeeds, but every TSan
-  test aborts at startup with `FATAL: ThreadSanitizer: unexpected memory mapping ...`. This is the
-  known incompatibility of GCC 13's TSan with kernels that use 32 bits of mmap ASLR entropy. Tried:
-  `setarch $(uname -m) -R` inside the container fails with `failed to set personality ... Function
-  not implemented`, because podman's default seccomp profile only allows a few `personality()`
-  values. A session then tried a container-only seccomp profile (podman's default plus one rule
-  allowing exactly `personality(ADDR_NO_RANDOMIZE)`); the session's permission policy refused it
-  as weakening security, so it was not applied. A human should choose one of: (a) approve that
-  narrow seccomp rule for the sanitizer container only; (b) on the host, run
-  `sudo sysctl vm.mmap_rnd_bits=28` before `scripts/verify-sanitizers.sh` (sessions may not use
-  sudo); (c) run TSan only in CI, adding a `sudo sysctl vm.mmap_rnd_bits=28` step to the sanitizer
-  job on the GitHub runner. ASan is unaffected: `scripts/verify-sanitizers.sh asan` passes.
+None.
 
 ## Decisions and plan changes
 
 Record the date, the evidence, and what changed.
+
+- 2026-11-20: Sanitizers run on GitHub, never locally, at the project owner's direction ("do not
+  attempt tsan locally, use johnwason/github-actions-scratch on github with orphan branches"). Local
+  TSan aborted at startup with `FATAL: ThreadSanitizer: unexpected memory mapping` (GCC 13 TSan vs.
+  32-bit mmap ASLR entropy); `setarch -R` in the container was refused by podman's default seccomp
+  profile, and relaxing that profile or using host `sudo` is off limits. Added
+  `scripts/remote-sanitizers.sh` and `.github/scratch/sanitizers.yml`, the push exception in
+  `CLAUDE.md`, and a `sysctl vm.mmap_rnd_bits=28` step to `ci.yml`'s sanitizer job.
 
 - 2026-11-11: Modules are linked with `-z nodelete` (hard rule "SWIG" updated). Evidence: the M0.5
   ASan run of `teardown_stress` hung for 30 minutes with one thread spinning in
