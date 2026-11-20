@@ -24,7 +24,7 @@ locally on Lua 5.4.9 and LuaJIT 2.1, 9 tests each.
 | M2.4 Connect, properties, functions, objrefs | done, pending sanitizers | TS1, TS3 and TS5 pass on both runtimes; full CI green except the two RR core sanitizer findings (see In progress) |
 | M3 Client streaming and async | done, sanitizer CI pending core fix | Events, callbacks, wires, pipes, async ops, `rr.await`, nested-wait detection; `host_sim streaming` and the large-array check pass on both runtimes |
 | M4 Server core | done, sanitizer CI pending core fix | Services with properties, functions, events, objref registry, wire broadcasters and receivers, pipes; Python client and `host_sim service` pass on both runtimes |
-| M5 Remaining parity | in progress | Generators, numeric memories, subscriptions and discovery done; authentication next |
+| M5 Remaining parity | in progress | Generators, numeric memories, subscriptions, discovery, authentication done; MATLAB port and TypeScript/Racket review next |
 | M6 CoppeliaSim slice | human gate | Install and licensing needed |
 | M7 Tesseract integration | human gate | Confirm demand first |
 
@@ -78,5 +78,14 @@ Done (M5.3, subscriptions and discovery):
   `subscribeServiceByType` against a Lua service. Discovery needs a multicast interface: under
   `--network none` (verify.sh, CI) only loopback exists and the check skips itself with a message;
   it passed on both runtimes with the container's default network (2026-11-20).
-Next: authentication, then the MATLAB coverage port and the TypeScript/Racket review.
+Done (M5.4, authentication):
+- Client: `node:connectService(url, {username=, credentials={password=...}})` and the same options
+  as the third argument of `asyncConnectService` (credential values: strings or numbers).
+- Service: `node:registerService(name, type, handlers, {users=<password file text>,
+  policies={...}})` (RR's `PasswordFileUserAuthenticator` and `ServiceSecurityPolicy`;
+  `requirevaliduser` defaults to true). `rr.passwordHash(pw)` gives the MD5 hash the password
+  file format uses.
+- Tested: TS1 `RobotRaconteurTestService_auth` (two users, a wrong password, no credentials) as
+  `ServiceTestClient.py` does, and a Lua service with a password file.
+Next: the MATLAB coverage port and the TypeScript/Racket review (M5 acceptance).
 

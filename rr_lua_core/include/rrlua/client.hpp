@@ -187,7 +187,17 @@ void push_client(lua_State* L, Client* c);
 // node:asyncConnectService(handler, url) implementation: pushes an op whose value is the client.
 int async_connect_service(lua_State* L, const std::shared_ptr<NodeEntry>& node);
 
-// node:connectService(url) implementation.
-Client* connect_service(lua_State* L, const std::shared_ptr<NodeEntry>& node, const std::string& url);
+// Connect options: {username = "...", credentials = {password = "...", ...}} (strings and
+// numbers), at stack index idx (0 = none).
+struct ConnectOptions
+{
+    std::string username;
+    RR_INTRUSIVE_PTR<RobotRaconteur::RRMap<std::string, RobotRaconteur::RRValue> > credentials;
+};
+ConnectOptions connect_options(lua_State* L, int idx);
+
+// node:connectService(url[, options]) implementation.
+Client* connect_service(lua_State* L, const std::shared_ptr<NodeEntry>& node, const std::string& url,
+                        const ConnectOptions& opts = ConnectOptions());
 
 } // namespace rl

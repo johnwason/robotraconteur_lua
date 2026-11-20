@@ -889,14 +889,64 @@ int start_tcp_server(const std::shared_ptr<NodeEntry>& node, int port)
     return tcp->GetListenPort();
 }
 
+namespace
+{
+// {users = "<password file>", policies = {name = "value"}} -> a security policy, or null.
+RR_SHARED_PTR<ServiceSecurityPolicy> security_policy(lua_State* L, const rl::Arg& options)
+{
+    if (options.L == nullptr || lua_isnoneornil(L, options.idx))
+        return RR_SHARED_PTR<ServiceSecurityPolicy>();
+    if (lua_type(L, options.idx) != LUA_TTABLE)
+        throw InvalidArgumentException("service options must be a table {users=, policies=}");
+    lua_getfield(L, options.idx, "users");
+    if (lua_isnil(L, -1))
+    {
+        lua_pop(L, 1);
+        return RR_SHARED_PTR<ServiceSecurityPolicy>();
+    }
+    if (lua_type(L, -1) != LUA_TSTRING)
+    {
+        lua_pop(L, 1);
+        throw InvalidArgumentException("users must be password file text: \"name md5hash privileges\" lines");
+    }
+    std::string users = lua_tostring(L, -1);
+    lua_pop(L, 1);
+    std::map<std::string, std::string> policies;
+    policies["requirevaliduser"] = "true";
+    lua_getfield(L, options.idx, "policies");
+    int pt = lua_gettop(L);
+    if (lua_type(L, pt) == LUA_TTABLE)
+    {
+        lua_pushnil(L);
+        while (lua_next(L, pt) != 0)
+        {
+            if (lua_type(L, -2) != LUA_TSTRING || !(lua_type(L, -1) == LUA_TSTRING || lua_isboolean(L, -1)))
+            {
+                lua_pop(L, 3);
+                throw InvalidArgumentException("policies must map names to strings or booleans");
+            }
+            std::string v = lua_isboolean(L, -1) ? (lua_toboolean(L, -1) ? "true" : "false") : lua_tostring(L, -1);
+            policies[lua_tostring(L, -2)] = v;
+            lua_pop(L, 1);
+        }
+    }
+    lua_pop(L, 1);
+    return RR_MAKE_SHARED<ServiceSecurityPolicy>(RR_MAKE_SHARED<PasswordFileUserAuthenticator>(users), policies);
+}
+} // namespace
+
 Service* register_service(lua_State* L, const std::shared_ptr<NodeEntry>& node, const std::string& name,
-                          const std::string& type, rl::Arg handlers)
+                          const std::string& type, rl::Arg handlers, rl::Arg options)
 {
     if (node->shutdown)
         throw InvalidOperationException("node has been shut down");
+    RR_SHARED_PTR<ServiceSecurityPolicy> policy = security_policy(L, options);
     RR_SHARED_PTR<LuaServiceObject> obj = new_object(L, node, type, handlers);
     boost::tuple<boost::string_ref, boost::string_ref> parts = SplitQualifiedName(type);
-    node->node->RegisterService(name, parts.get<0>().to_string(), obj);
+    if (policy)
+        node->node->RegisterService(name, parts.get<0>().to_string(), obj, policy);
+    else
+        node->node->RegisterService(name, parts.get<0>().to_string(), obj);
     StateContext::require(L)->track_service(node, name);
     return new Service(node, name, obj, true);
 }

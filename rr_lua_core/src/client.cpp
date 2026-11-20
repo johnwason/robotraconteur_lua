@@ -790,13 +790,14 @@ int async_connect_service(lua_State* L, const std::shared_ptr<NodeEntry>& node)
     std::string url = lua_tostring(L, 3);
     if (node->shutdown)
         throw InvalidOperationException("node has been shut down");
+    ConnectOptions opts = connect_options(L, lua_gettop(L) >= 4 ? 4 : 0);
     lua_settop(L, 3);
     std::weak_ptr<DispatchQueue> wq = state_queue(L);
     int ref = push_new_op(L, 2);
     try
     {
         node->node->AsyncConnectService(
-            url, "", RR_INTRUSIVE_PTR<RRMap<std::string, RRValue> >(), NULL, "",
+            url, opts.username, opts.credentials, NULL, "",
             [wq, ref, node](const RR_SHARED_PTR<RRObject>& o, const RR_SHARED_PTR<RobotRaconteurException>& err) {
                 post_op_result(wq.lock(), ref,
                                [o, node](lua_State* L2) {
@@ -912,13 +913,70 @@ void Client::pokeWireOutValue(const std::string& name, rl::Arg value)
 
 Client* Node::connectService(lua_State* L, const std::string& url) { return connect_service(L, entry_, url); }
 
-Client* connect_service(lua_State* L, const std::shared_ptr<NodeEntry>& node, const std::string& url)
+Client* Node::connectService(lua_State* L, const std::string& url, rl::Arg options)
+{
+    return connect_service(L, entry_, url, connect_options(L, options.idx));
+}
+
+ConnectOptions connect_options(lua_State* L, int idx)
+{
+    ConnectOptions o;
+    if (idx == 0 || lua_isnoneornil(L, idx))
+        return o;
+    if (lua_type(L, idx) != LUA_TTABLE)
+        throw InvalidArgumentException("connect options must be a table {username=, credentials=}");
+    lua_getfield(L, idx, "username");
+    if (lua_type(L, -1) == LUA_TSTRING)
+        o.username = lua_tostring(L, -1);
+    else if (!lua_isnil(L, -1))
+    {
+        lua_pop(L, 1);
+        throw InvalidArgumentException("username must be a string");
+    }
+    lua_pop(L, 1);
+    lua_getfield(L, idx, "credentials");
+    int ct = lua_gettop(L);
+    if (lua_type(L, ct) == LUA_TTABLE)
+    {
+        o.credentials = AllocateEmptyRRMap<std::string, RRValue>();
+        lua_pushnil(L);
+        while (lua_next(L, ct) != 0)
+        {
+            if (lua_type(L, -2) != LUA_TSTRING)
+            {
+                lua_pop(L, 3);
+                throw InvalidArgumentException("credential names must be strings");
+            }
+            std::string k = lua_tostring(L, -2);
+            if (lua_type(L, -1) == LUA_TSTRING)
+                o.credentials->insert(std::make_pair(k, stringToRRArray(lua_tostring(L, -1))));
+            else if (lua_type(L, -1) == LUA_TNUMBER)
+                o.credentials->insert(std::make_pair(k, ScalarToRRArray<double>(lua_tonumber(L, -1))));
+            else
+            {
+                lua_pop(L, 3);
+                throw InvalidArgumentException("credential values must be strings or numbers");
+            }
+            lua_pop(L, 1);
+        }
+    }
+    else if (!lua_isnil(L, ct))
+    {
+        lua_pop(L, 1);
+        throw InvalidArgumentException("credentials must be a table");
+    }
+    lua_pop(L, 1);
+    return o;
+}
+
+Client* connect_service(lua_State* L, const std::shared_ptr<NodeEntry>& node, const std::string& url,
+                        const ConnectOptions& opts)
 {
     if (node->shutdown)
         throw InvalidOperationException("node has been shut down");
     auto c = std::make_shared<Completion<RR_SHARED_PTR<RRObject> > >(blocking_queue(L));
-    node->node->AsyncConnectService(url, "", RR_INTRUSIVE_PTR<RRMap<std::string, RRValue> >(), NULL, "",
-                                    c->handler(), request_timeout(node->node));
+    node->node->AsyncConnectService(url, opts.username, opts.credentials, NULL, "", c->handler(),
+                                    request_timeout(node->node));
     RR_SHARED_PTR<RRObject> o = c->wait(L);
     RR_SHARED_PTR<DynamicStub> s = RR_DYNAMIC_POINTER_CAST<DynamicStub>(o);
     if (!s)

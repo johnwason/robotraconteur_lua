@@ -236,6 +236,20 @@ t.check("discovery: findServiceByType and subscribeServiceByType", function()
   sub:close()
 end)
 
+t.check("a Lua service with a password file", function()
+  t.eq(#rr.passwordHash("pw"), 32)
+  local users = "alice " .. rr.passwordHash("secret") .. " objectlock\n"
+  local sec = server:registerService("secure", "experimental.lua_server_test.Child",
+    { getProperty = function() return 11 end }, { users = users, policies = { allowobjectlock = true } })
+  local url = "rr+tcp://localhost:" .. port .. "?service=secure"
+  local ok = cnode:connectService(url, { username = "alice", credentials = { password = "secret" } })
+  t.eq(ok:getProperty("id"), 11)
+  ok:close()
+  t.raises(function() cnode:connectService(url, { username = "alice", credentials = { password = "wrong" } }) end)
+  t.raises(function() cnode:connectService(url) end)
+  sec:close()
+end)
+
 t.check("closing the service", function()
   c:close()
   svc:close(); svc:close()

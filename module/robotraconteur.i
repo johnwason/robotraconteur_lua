@@ -44,6 +44,7 @@ class Node
     void shutdown();
     %newobject connectService;
     Client* connectService(lua_State* L, const std::string& url);
+    Client* connectService(lua_State* L, const std::string& url, rl::Arg options);
     %newobject subscribeService;
     Subscription* subscribeService(rl::Arg urls);
     %newobject subscribeServiceByType;
@@ -54,6 +55,8 @@ class Node
     int startTcpServer(int port);
     %newobject registerService;
     Service* registerService(lua_State* L, const std::string& name, const std::string& type, rl::Arg handlers);
+    Service* registerService(lua_State* L, const std::string& name, const std::string& type, rl::Arg handlers,
+                             rl::Arg options);
 };
 
 %nodefaultctor Service;
@@ -267,6 +270,20 @@ int _queueSize(lua_State* L);
 }
 
 %native(step) int rl_step(lua_State* L);
+%native(passwordHash) int rl_password_hash(lua_State* L);
+%{
+// rr.passwordHash(password): the MD5 hash RR's password files use.
+static int rl_password_hash(lua_State* L)
+{
+    size_t n = 0;
+    const char* p = luaL_checklstring(L, 1, &n);
+    return rl::guard(L, [L, p, n]() {
+        std::string h = RobotRaconteur::PasswordFileUserAuthenticator::MD5Hash(boost::string_ref(p, n));
+        lua_pushlstring(L, h.data(), h.size());
+        return 1;
+    });
+}
+%}
 %native(sleep) int rl_sleep(lua_State* L);
 %native(array) int rl_array_new(lua_State* L);
 %native(multidim) int rl_multidim_new(lua_State* L);

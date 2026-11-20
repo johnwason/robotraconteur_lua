@@ -255,6 +255,6 @@ std::string register_service_type(const std::shared_ptr<NodeEntry>& node, const 
 int start_tcp_server(const std::shared_ptr<NodeEntry>& node, int port);
 // node:registerService(name, type, handlers)
 Service* register_service(lua_State* L, const std::shared_ptr<NodeEntry>& node, const std::string& name,
-                          const std::string& type, rl::Arg handlers);
+                          const std::string& type, rl::Arg handlers, rl::Arg options);
 
 } // namespace rl

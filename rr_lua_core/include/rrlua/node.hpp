@@ -32,6 +32,8 @@ class Node
 
     // Connect to a service (blocking). Returns a handle owned by the caller.
     Client* connectService(lua_State* L, const std::string& url);
+    // options: {username = "...", credentials = {password = "..."}}
+    Client* connectService(lua_State* L, const std::string& url, rl::Arg options);
 
     // Subscriptions (M5): url or {urls}; type or {types} (discovery).
     Subscription* subscribeService(rl::Arg urls);
@@ -45,6 +47,9 @@ class Node
     std::string registerServiceType(const std::string& def);
     int startTcpServer(int port);
     Service* registerService(lua_State* L, const std::string& name, const std::string& type, rl::Arg handlers);
+    // options: {users = "<password file text>", policies = {requirevaliduser = "true", ...}}
+    Service* registerService(lua_State* L, const std::string& name, const std::string& type, rl::Arg handlers,
+                             rl::Arg options);
 
     std::shared_ptr<NodeEntry> entry() const { return entry_; }
 

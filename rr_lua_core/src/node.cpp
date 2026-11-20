@@ -87,7 +87,13 @@ int Node::startTcpServer(int port) { return start_tcp_server(entry_, port); }
 
 Service* Node::registerService(lua_State* L, const std::string& name, const std::string& type, rl::Arg handlers)
 {
-    return register_service(L, entry_, name, type, handlers);
+    return register_service(L, entry_, name, type, handlers, rl::Arg());
+}
+
+Service* Node::registerService(lua_State* L, const std::string& name, const std::string& type, rl::Arg handlers,
+                               rl::Arg options)
+{
+    return register_service(L, entry_, name, type, handlers, options);
 }
 
 } // namespace rl
