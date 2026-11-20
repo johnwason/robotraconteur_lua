@@ -29,6 +29,7 @@ set(RRLUA_COMPAT53_DIR "" CACHE PATH "lua-compat-5.3 source checkout")
 set(RRLUA_TEST_SERVER "" CACHE FILEPATH "RR core's robotraconteur_test_server, for client tests")
 set(RRLUA_TEST_VECTORS "" CACHE FILEPATH "RR core's test/data/test_vectors.bin")
 set(RRLUA_TEST_SERVER_LIB "" CACHE FILEPATH "RR core's librobotraconteur_test_server_lib.so")
+set(RRLUA_PYTHON "" CACHE FILEPATH "Python with the robotraconteur package (test peer)")
 
 option(RRLUA_BUILD_TESTS "Build tests" ON)
 option(RRLUA_SANITIZER_BUILD
@@ -97,7 +98,7 @@ function(rrlua_add_lua_test name script)
   add_test(NAME "${tname}" COMMAND ${interp} "${script}" ${T_ARGS}
            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
   set_tests_properties("${tname}" PROPERTIES ENVIRONMENT
-    "LUA_CPATH=${RRLUA_MODULE_DIR}/?.so;LUA_PATH=${PROJECT_SOURCE_DIR}/tests/lua/?.lua;RRLUA_LUA_FLAVOR=${RRLUA_LUA_FLAVOR};RRLUA_TEST_SERVER=${RRLUA_TEST_SERVER};RRLUA_TEST_VECTORS=${RRLUA_TEST_VECTORS};RRLUA_TEST_PORT=${RRLUA_TEST_PORT}")
+    "LUA_CPATH=${RRLUA_MODULE_DIR}/?.so;LUA_PATH=${PROJECT_SOURCE_DIR}/tests/lua/?.lua;RRLUA_LUA_FLAVOR=${RRLUA_LUA_FLAVOR};RRLUA_TEST_SERVER=${RRLUA_TEST_SERVER};RRLUA_TEST_VECTORS=${RRLUA_TEST_VECTORS};RRLUA_TEST_PORT=${RRLUA_TEST_PORT};RRLUA_PYTHON=${RRLUA_PYTHON}")
   if(T_SANITIZER)
     set_tests_properties("${tname}" PROPERTIES LABELS "sanitizer")
   endif()

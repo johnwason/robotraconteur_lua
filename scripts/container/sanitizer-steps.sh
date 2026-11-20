@@ -64,6 +64,7 @@ for san in "${sanitizers[@]}"; do
     -DRRLUA_TEST_SERVER="$DEPS/rr/test/robotraconteur_test_server" \
     -DRRLUA_TEST_VECTORS="$DEPS/src/robotraconteur/test/data/test_vectors.bin" \
     -DRRLUA_TEST_SERVER_LIB="$DEPS/rr/test/librobotraconteur_test_server_lib.so" \
+    -DRRLUA_PYTHON="$DEPS/venv/bin/python" \
     -DRRLUA_SANITIZER_BUILD=ON \
     -DCMAKE_PREFIX_PATH="$rri"
   cmake --build "$bdir" -j "$JOBS"

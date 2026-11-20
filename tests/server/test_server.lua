@@ -5,38 +5,9 @@ local rr = require("robotraconteur")
 
 io.write("runtime: ", jit and jit.version or _VERSION, "\n")
 
-local DEF = [[
-service experimental.lua_server_test
-
-stdver 0.10
-
-struct Point
-    field double x
-    field double y
-end
-
-object Root
-    property double speed
-    property string name [readonly]
-    property Point pos
-    function double add(double a, double b)
-    function void fail(string msg)
-    function Point midpoint(Point a, Point b)
-    event moved(Point p, double t)
-    objref Child child
-    objref Child{int32} kids
-    wire double[] state [readonly]
-    wire double[] command [writeonly]
-    wire int32 both
-    pipe double[] frames
-end
-
-object Child
-    property int32 id
-    function string hello(string who)
-    wire int32 counter [readonly]
-end
-]]
+local f = assert(io.open("lua_server_test.robdef", "r"))
+local DEF = f:read("*a")
+f:close()
 
 local server = rr.createNode { name = "experimental.lua_server" }
 t.check("register type, start TCP server", function()
