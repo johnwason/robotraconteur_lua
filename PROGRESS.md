@@ -5,10 +5,9 @@ machine, knows where things stand. Confirm what it says against `git log` and `s
 
 ## Status
 
-**Last verified state (2026-11-11):** `scripts/bootstrap.sh && scripts/verify.sh` pass on x86_64:
-Lua 5.4.9 and LuaJIT 2.1, 3 tests each (M0 pass-through, M0 throw memory, teardown stress).
-M0 acceptance still needs a single-pass bootstrap on a clean clone and green CI after the human
-pushes.
+**Last verified state (2026-11-20):** M0 is done: `bootstrap.sh && verify.sh` pass on clean
+GitHub runners and locally, and the full scratch CI run 44702668545 is green. `verify.sh` passes
+locally on Lua 5.4.9 and LuaJIT 2.1, 9 tests each.
 
 | Task | Status | Notes |
 |---|---|---|
@@ -17,11 +16,11 @@ pushes.
 | M0.3 `verify.sh` | done | `--network none`; static checks (singleton, absolute paths), then both runtimes |
 | M0.4 Trivial module, error guard | done | `tests/m0`; numbers under Measurements |
 | M0.5 Sanitizer builds and teardown stress | done | ASan+UBSan+LSan and TSan clean on GitHub (scratch run 44697703442), 3 tests each; run with `scripts/remote-ci.sh` |
-| M0.6 GitHub Actions CI | in progress | `ci.yml` written; YAML parses; not run until the human pushes |
+| M0.6 GitHub Actions CI | done | CI runs in the scratch repository; full run 44702668545 green (secret scan, verify, ASan, TSan) |
 | M1 Numerics | removed | Dropped from scope 2026-11-11; see "Decisions and plan changes" |
 | M2.1 Dispatch queue, `rr.step` | in progress | Nodes, default node, borrowed-node C++ API, per-state queue, `rr.step(budget)`; Lua tests pass on both runtimes. Teardown with live threads is tested in M2.2 `host_sim` |
 | M2.2 `host_sim` harness | in progress | `tests/host_sim` links the binding statically; scenarios `states` (close and recreate a state mid-run while threads post) and `borrowed` pass. Live-connection scenario comes with M2.4 |
-| M2.3 `rr.array`, marshalling | in progress | `rr.array`, `rr.multidim`, `rr.isarray` done and tested on both runtimes; marshalling (MessageElement pack/unpack from service definitions) next |
+| M2.3 `rr.array`, marshalling | in progress | `rr.array` done. Marshalling (`rr_lua_core/src/marshal.cpp`) packs and unpacks every type through the real wire format, tested with `rr._roundtrip` on both runtimes. Missing: multidim arrays of pods/namedarrays (raise a clear error). Acceptance against the C++ test server comes with M2.4 |
 | M2.4 Connect, properties, functions, objrefs | not started | |
 | M3 Client streaming and async | not started | |
 | M4 Server core | not started | |

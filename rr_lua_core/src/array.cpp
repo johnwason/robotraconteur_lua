@@ -658,7 +658,12 @@ ArrayHeader* push_array(lua_State* L, DataTypes type, const std::int64_t* dims, 
 void push_array_element(lua_State* L, const ArrayHeader* a, std::int64_t k)
 {
     DataTypes t = static_cast<DataTypes>(a->type);
-    const char* p = static_cast<const char*>(array_data(a)) + array_elem_size(t) * k;
+    push_element_raw(L, t, static_cast<const char*>(array_data(a)) + array_elem_size(t) * k);
+}
+
+void push_element_raw(lua_State* L, DataTypes t, const void* vp)
+{
+    const char* p = static_cast<const char*>(vp);
     switch (t)
     {
 #define RL_GET(T, C, PUSH)                                                                                             \
@@ -711,7 +716,12 @@ void push_array_element(lua_State* L, const ArrayHeader* a, std::int64_t k)
 const char* set_array_element(lua_State* L, ArrayHeader* a, std::int64_t k, int idx)
 {
     DataTypes t = static_cast<DataTypes>(a->type);
-    char* p = static_cast<char*>(array_data(a)) + array_elem_size(t) * k;
+    return set_element_raw(L, t, static_cast<char*>(array_data(a)) + array_elem_size(t) * k, idx);
+}
+
+const char* set_element_raw(lua_State* L, DataTypes t, void* vp, int idx)
+{
+    char* p = static_cast<char*>(vp);
     if (t == RobotRaconteur::DataTypes_double_t || t == RobotRaconteur::DataTypes_single_t)
     {
         if (lua_type(L, idx) != LUA_TNUMBER)

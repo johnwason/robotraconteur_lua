@@ -8,6 +8,7 @@
 %{
 #include "rrlua/module.hpp"
 #include "rrlua/array.hpp"
+#include "rrlua/marshal.hpp"
 %}
 
 namespace rl
@@ -40,6 +41,8 @@ int _queueSize(lua_State* L);
 %native(array) int rl_array_new(lua_State* L);
 %native(multidim) int rl_multidim_new(lua_State* L);
 %native(isarray) int rl_isarray(lua_State* L);
+%native(varvalue) int rl_varvalue_new(lua_State* L);
+%native(_roundtrip) int rl_test_roundtrip(lua_State* L);
 
 %{
 namespace rl
@@ -65,5 +68,10 @@ void push_borrowed_node(lua_State* L, const RR_SHARED_PTR<RobotRaconteur::RobotR
     }
     if (!rl_ok)
       luaL_error(L, "robotraconteur: could not create the per-state context");
+    /* rr.null; the module table is on top of the stack here. Raw set: SWIG's module
+       metatable intercepts ordinary assignment. */
+    lua_pushliteral(L, "null");
+    rl::push_null(L);
+    lua_rawset(L, -3);
   }
 %}

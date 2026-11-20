@@ -66,6 +66,10 @@ void push_array_element(lua_State* L, const ArrayHeader* a, std::int64_t k);
 // error message (no Lua error raised; the caller decides how to report it).
 const char* set_array_element(lua_State* L, ArrayHeader* a, std::int64_t k, int idx);
 
+// The same conversions on raw element memory of type t (for the marshaller).
+void push_element_raw(lua_State* L, RobotRaconteur::DataTypes t, const void* p);
+const char* set_element_raw(lua_State* L, RobotRaconteur::DataTypes t, void* p, int idx);
+
 } // namespace rl
 
 // Module functions (%native): rr.array, rr.multidim, rr.isarray.
