@@ -20,7 +20,7 @@ pushes.
 | M0.6 GitHub Actions CI | in progress | `ci.yml` written; YAML parses; not run until the human pushes |
 | M1 Numerics | removed | Dropped from scope 2026-11-11; see "Decisions and plan changes" |
 | M2.1 Dispatch queue, `rr.step` | in progress | Nodes, default node, borrowed-node C++ API, per-state queue, `rr.step(budget)`; Lua tests pass on both runtimes. Teardown with live threads is tested in M2.2 `host_sim` |
-| M2.2 `host_sim` harness | not started | |
+| M2.2 `host_sim` harness | in progress | `tests/host_sim` links the binding statically; scenarios `states` (close and recreate a state mid-run while threads post) and `borrowed` pass. Live-connection scenario comes with M2.4 |
 | M2.3 `rr.array`, marshalling | not started | |
 | M2.4 Connect, properties, functions, objrefs | not started | |
 | M3 Client streaming and async | not started | |
