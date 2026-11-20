@@ -198,6 +198,7 @@ class Client
     Client* getObjRef(lua_State* L, const std::string& name, rl::Arg index);
     std::string getType();
     bool isRoot();
+    rl::Ret getEnum(lua_State* L, const std::string& qualified_name);
     void close(lua_State* L);
     long long addEventListener(lua_State* L, const std::string& name, rl::Arg fn);
     bool removeEventListener(lua_State* L, long long id);
@@ -263,6 +264,9 @@ class PipeEndpoint
 Node* createNode(lua_State* L);
 Node* createNode(lua_State* L, rl::Arg opts);
 Node* defaultNode(lua_State* L);
+%newobject connectService;
+Client* connectService(lua_State* L, const std::string& url);
+Client* connectService(lua_State* L, const std::string& url, rl::Arg options);
 
 void _testPostFromThread(lua_State* L, int n);
 double _testCounter(lua_State* L);
@@ -285,6 +289,7 @@ static int rl_password_hash(lua_State* L)
 }
 %}
 %native(sleep) int rl_sleep(lua_State* L);
+%native(time) int rl_time(lua_State* L);
 %native(array) int rl_array_new(lua_State* L);
 %native(multidim) int rl_multidim_new(lua_State* L);
 %native(isarray) int rl_isarray(lua_State* L);

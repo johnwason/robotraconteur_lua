@@ -620,6 +620,26 @@ Client* Client::getObjRef(lua_State* L, const std::string& name, rl::Arg index)
 
 std::string Client::getType() { return stub()->RRType(); }
 
+rl::Ret Client::getEnum(lua_State* L, const std::string& qualified_name)
+{
+    RR_SHARED_PTR<DynamicStub> s = stub();
+    std::string name = qualified_name;
+    if (name.find('.') == std::string::npos)
+        if (RR_SHARED_PTR<ServiceDefinition> sd = s->objtype->ServiceDefinition_.lock())
+            name = sd->Name + "." + name;
+    RR_SHARED_PTR<EnumDefinition> e =
+        RR_DYNAMIC_POINTER_CAST<EnumDefinition>(s->marshal_context().resolve_name(name));
+    if (!e)
+        throw InvalidArgumentException("'" + qualified_name + "' is not an enum");
+    lua_createtable(L, 0, static_cast<int>(e->Values.size()));
+    for (const EnumDefinitionValue& v : e->Values)
+    {
+        lua_pushinteger(L, v.Value);
+        lua_setfield(L, -2, v.Name.c_str());
+    }
+    return {1};
+}
+
 bool Client::isRoot() { return root_; }
 
 void Client::close(lua_State* L)

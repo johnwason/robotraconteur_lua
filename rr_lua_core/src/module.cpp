@@ -2,6 +2,7 @@
 #include "rrlua/module.hpp"
 
 #include "rrlua/async.hpp"
+#include "rrlua/client.hpp"
 
 #include <boost/chrono.hpp>
 
@@ -86,6 +87,16 @@ Node* createNode(lua_State* L, rl::Arg opts)
 }
 
 Node* defaultNode(lua_State* L) { return new Node(StateContext::require(L)->default_node()); }
+
+Client* connectService(lua_State* L, const std::string& url)
+{
+    return connect_service(L, StateContext::require(L)->default_node(), url);
+}
+
+Client* connectService(lua_State* L, const std::string& url, rl::Arg options)
+{
+    return connect_service(L, StateContext::require(L)->default_node(), url, connect_options(L, options.idx));
+}
 
 void _testPostFromThread(lua_State* L, int n)
 {
@@ -176,4 +187,12 @@ int rl_sleep(lua_State* L)
         rl::pump_until(L, [&]() { return boost::chrono::steady_clock::now() >= end; }, end);
         return 0;
     });
+}
+
+int rl_time(lua_State* L)
+{
+    // Monotonic seconds (for loops paced by rr.sleep); os.clock is CPU time.
+    double t = boost::chrono::duration<double>(boost::chrono::steady_clock::now().time_since_epoch()).count();
+    lua_pushnumber(L, t);
+    return 1;
 }

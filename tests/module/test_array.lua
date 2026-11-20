@@ -149,4 +149,12 @@ t.check("large arrays allocate inline and copy without tables", function()
   t.eq(b[n], 1.25); t.eq(#b, n)
 end)
 
+t.check("toBytes for uint8 and int8 arrays", function()
+  local a = rr.array("uint8", { 72, 105, 0, 255 })
+  t.eq(a:toBytes(), "Hi\0\255")
+  t.eq(rr.array("int8", { -1 }):toBytes(), "\255")
+  t.raises(function() rr.array("double", 1):toBytes() end, "only uint8 and int8")
+  t.truthy(type(rr.time()) == "number" and rr.time() > 0)
+end)
+
 t.finish()

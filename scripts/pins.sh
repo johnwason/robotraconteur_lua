@@ -16,6 +16,9 @@ RR_COMMIT=7cd1610c519613f241b25453754fb118b270cdaf
 
 PY_ROBOTRACONTEUR_VERSION=1.2.9
 PY_NUMPY_VERSION=2.5.4   # required by the robotraconteur wheel; pinned for reproducibility
+# Example test peers (loopback robot and camera services, from the Racket client's tests):
+PY_RR_COMPANION_VERSION=0.4.0
+PY_RR_ABSTRACT_ROBOT_VERSION=0.2.4
 
 # Reference implementations: name repo commit
 REFS="

@@ -417,6 +417,17 @@ int m_set(lua_State* L)
     return 0;
 }
 
+// a:toBytes(): the raw bytes of a uint8 or int8 array as a Lua string (binary data, images).
+int m_tobytes(lua_State* L)
+{
+    ArrayHeader* a = check_array(L, 1);
+    RobotRaconteur::DataTypes t = static_cast<RobotRaconteur::DataTypes>(a->type);
+    if (t != RobotRaconteur::DataTypes_uint8_t && t != RobotRaconteur::DataTypes_int8_t)
+        return luaL_error(L, "toBytes: only uint8 and int8 arrays");
+    lua_pushlstring(L, static_cast<const char*>(array_data(a)), static_cast<size_t>(a->numel));
+    return 1;
+}
+
 int m_totable(lua_State* L)
 {
     ArrayHeader* a = check_array(L, 1);
@@ -569,7 +580,8 @@ void set_funcs(lua_State* L, const luaL_Reg* r)
 
 const luaL_Reg kMethods[] = {{"type", m_type},       {"numel", m_numel}, {"dims", m_dims},
                              {"get", m_get},         {"set", m_set},     {"toTable", m_totable},
-                             {"copy", m_copy},       {"reshape", m_reshape}, {nullptr, nullptr}};
+                             {"copy", m_copy},       {"reshape", m_reshape}, {"toBytes", m_tobytes},
+                             {nullptr, nullptr}};
 
 const luaL_Reg kMeta[] = {{"__newindex", mm_newindex}, {"__len", mm_len}, {"__eq", mm_eq},
                           {"__tostring", mm_tostring}, {nullptr, nullptr}};

@@ -140,6 +140,8 @@ class Client
     Client* getObjRef(lua_State* L, const std::string& name, rl::Arg index);
     std::string getType();
     bool isRoot();
+    // The values of an enum from the service's definitions: {name = value, ...}.
+    rl::Ret getEnum(lua_State* L, const std::string& qualified_name);
     // Disconnect (service root only). Idempotent.
     void close(lua_State* L);
 
