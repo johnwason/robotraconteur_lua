@@ -16,7 +16,7 @@ pushes.
 | M0.2 `bootstrap.sh` | done | All steps ran in the container (in two passes after fixes); stamps make reruns no-ops |
 | M0.3 `verify.sh` | done | `--network none`; static checks (singleton, absolute paths), then both runtimes |
 | M0.4 Trivial module, error guard | done | `tests/m0`; numbers under Measurements |
-| M0.5 Sanitizer builds and teardown stress | done | ASan+UBSan+LSan and TSan clean on GitHub (scratch run 44697703442), 3 tests each; run with `scripts/remote-sanitizers.sh` |
+| M0.5 Sanitizer builds and teardown stress | done | ASan+UBSan+LSan and TSan clean on GitHub (scratch run 44697703442), 3 tests each; run with `scripts/remote-ci.sh` |
 | M0.6 GitHub Actions CI | in progress | `ci.yml` written; YAML parses; not run until the human pushes |
 | M1 Numerics | removed | Dropped from scope 2026-11-11; see "Decisions and plan changes" |
 | M2.1 Dispatch queue, `rr.step` | not started | |
@@ -48,6 +48,14 @@ None.
 ## Decisions and plan changes
 
 Record the date, the evidence, and what changed.
+
+- 2026-11-20: All CI runs in `johnwason/github-actions-scratch`, at the project owner's direction
+  ("use the scratch repo for all ci and continue committing at your discretion"). Renamed
+  `scripts/remote-sanitizers.sh` to `scripts/remote-ci.sh` and `.github/scratch/sanitizers.yml` to
+  `.github/scratch/ci.yml`, which adds a secret scan of the snapshot tree and a `--quick` mode;
+  added `scripts/ci-wait.sh`. `CLAUDE.md` gets a "CI" section; the session protocol checks the latest
+  scratch run; M0.6 is accepted on a green full scratch run. `.github/workflows/ci.yml` stays for the
+  human's own pushes.
 
 - 2026-11-20: Every node the binding creates is initialized with `rl::init_node` (hard rule
   "State teardown" updated). Evidence: the first GitHub ASan run (scratch run 44694486971) of

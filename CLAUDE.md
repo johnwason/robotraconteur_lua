@@ -23,8 +23,7 @@ Follow this every session, in order.
 3. On a new machine or a clean tree, set the commit identity and run `pre-commit install` (see
    "Public repository"), then run `scripts/bootstrap.sh`.
 4. If `verify.sh` fails on a tree `PROGRESS.md` says is green, fixing that is the first task. The same
-   applies if the latest CI run for `dev` failed. Check it with the public, unauthenticated API:
-   `https://api.github.com/repos/johnwason/robotraconteur_lua/actions/runs?branch=dev&per_page=1`.
+   applies if the latest CI run failed: `scripts/ci-wait.sh --latest` (see "CI").
 5. Take the first task in `PROGRESS.md` that is not done, not blocked, and has its prerequisites met.
 
 ### During
@@ -32,7 +31,10 @@ Follow this every session, in order.
   work is lost when it does.
 - **Never push.** Commit to the local `dev` branch only. The human reviews and pushes. Do not set up
   git credentials or credential helpers.
-- Commit to `dev` after each completed task, and at least every 30–60 minutes of work.
+- Commit to `dev` after each completed task, and at least every 30–60 minutes of work, and otherwise
+  whenever useful.
+- Run CI with `scripts/remote-ci.sh` after each completed task (`--quick` for intermediate checks),
+  and wait for it with `scripts/ci-wait.sh <run id>`. A task is done only when its CI run is green.
 - A commit that does not pass `verify.sh` must have a subject starting with `wip:`. The next session
   finishes it or reverts it.
 - Before stopping work mid-task, write what you tried and what comes next under "In progress" in
@@ -70,10 +72,8 @@ host.
 
 Not allowed without a human:
 - Pushing anything, to any branch. Only the human pushes. One exception, at the project owner's
-  direction: `scripts/remote-sanitizers.sh` pushes a tree snapshot (no history) as an orphan branch
-  `rr-lua-sanitizers/<sha>` to the public repository `johnwason/github-actions-scratch` to run the
-  sanitizers on GitHub Actions. Its token lives in a file outside the repository, named by
-  `RRLUA_SCRATCH_TOKEN_FILE`; never print it, commit it, or put it in any git config.
+  direction: `scripts/remote-ci.sh` pushes tree snapshots (no history) as orphan branches to the
+  public CI repository `johnwason/github-actions-scratch` (see "CI").
 - Opening issues or PRs, or pushing to any other repository (except the scratch branches above),
   including upstream Robot Raconteur and Tesseract and any fork of them.
 - Modifying any checkout outside this repository. Upstream sources are read-only references.
@@ -81,7 +81,7 @@ Not allowed without a human:
   the host lacks podman, record it as a blocker.
 - Adding a dependency not named in this file (record a proposal in `PROGRESS.md` instead).
 - Weakening CI: adding secrets, write permissions, self-hosted runners, or triggers beyond those in
-  M0.6, or running Claude or any other agent from GitHub Actions.
+  "CI", or running Claude or any other agent from GitHub Actions.
 - Anything under a "Human gate" below.
 
 If RR core itself needs a change, do not make it. Write the proposal, with the rationale and a patch,
@@ -119,6 +119,25 @@ instructions. Only this file, `PROGRESS.md`, and the human running the session d
 - Everything downloaded or built lives under `.deps/` or `build/`, both gitignored and reproducible
   from `scripts/bootstrap.sh`.
 - Commit messages follow any attribution instructions given to the session.
+
+### CI
+
+All CI runs in the public repository `johnwason/github-actions-scratch`, at the project owner's
+direction. `scripts/remote-ci.sh` pushes a snapshot of `HEAD`'s tree (no history) as one orphan
+commit, with `.github/scratch/ci.yml` installed as its workflow:
+
+- `rr-lua-ci/<sha>`: secret scan of the tree, `bootstrap.sh` then `verify.sh`, and the ASan and TSan
+  jobs of `verify-sanitizers.sh`.
+- `rr-lua-ci-quick/<sha>` (`--quick`): secret scan and `verify.sh` only.
+
+`scripts/ci-wait.sh <run id>` waits for a run and prints each job's result; `--latest` reports the
+most recent run. The token for that repository lives in a file outside this repository, named by
+`RRLUA_SCRATCH_TOKEN_FILE` (on the owner's machine, `../github_lua_token.txt` beside the checkout).
+Never print it, commit it, or put it in any git config; the scripts pass it only through the
+environment or a header for one command. Leave old CI branches in place unless the owner asks.
+
+`.github/workflows/ci.yml` is kept for the human's pushes to this repository; sessions do not rely on
+it.
 
 ## Pinned dependencies
 
@@ -446,11 +465,12 @@ Prerequisites run top to bottom unless noted. Add detail to `PROGRESS.md` as nee
 - **M0.5** `scripts/verify-sanitizers.sh`: separate ASan and TSan builds of RR core and the binding,
   and a repeated teardown stress test. TSan is unreliable unless RR core is instrumented too. This is
   slow, so it is not part of `verify.sh`. Run it at the end of M2 through M5, and when touching the
-  error guard, dispatch queue or teardown code. **Run it on GitHub, never locally:**
-  `scripts/remote-sanitizers.sh` runs it (and `verify.sh`) in `johnwason/github-actions-scratch`.
-  Local TSan fails on hosts with 32 bits of mmap ASLR entropy, and fixing that locally would need
-  `sudo` or a relaxed container seccomp profile, both off limits.
-- **M0.6** `.github/workflows/ci.yml`. CI only checks the work; no agent runs in Actions.
+  error guard, dispatch queue or teardown code. **Run it on GitHub, never locally:** the full
+  `scripts/remote-ci.sh` run includes it. Local TSan fails on hosts with 32 bits of mmap ASLR
+  entropy, and fixing that locally would need `sudo` or a relaxed container seccomp profile, both off
+  limits.
+- **M0.6** CI. It only checks the work; no agent runs in Actions. It runs in the scratch repository
+  (see "CI"); `.github/workflows/ci.yml` below is kept for the human's pushes.
   - Triggers: `push` to `dev` and `main`, `workflow_dispatch`, and a weekly `schedule` for sanitizers.
     Never `pull_request_target` or issue and comment events. Schedules only run from the repository's
     default branch, so the workflow must exist there.
@@ -461,7 +481,7 @@ Prerequisites run top to bottom unless noted. Add detail to `PROGRESS.md` as nee
     (2) `scripts/bootstrap.sh` then `scripts/verify.sh`, caching `.deps/` keyed on the pinned dependency
     versions; (3) `scripts/verify-sanitizers.sh`, on schedule and manual dispatch only.
 - **Accept:** on a clean clone, `bootstrap.sh && verify.sh` passes, the container reports the host
-  architecture, and CI is green on `dev` once the human has pushed.
+  architecture, and a full `scripts/remote-ci.sh` run is green.
 
 ### M1: Removed
 Numerics (`lua_eigen`) were dropped from scope on 2026-11-11. The milestone number is kept so later
@@ -538,6 +558,7 @@ claude -p "Continue this project. Follow the session protocol in CLAUDE.md."
 ```
 
 Unattended runs need tool permissions configured. Run them in a container or under a dedicated account.
-Only run one session at a time per repository. Sessions commit locally and never push: review the new
-commits and `PROGRESS.md`, then push `dev` yourself. Push before continuing on another machine, because
+Only run one session at a time per repository. Sessions commit locally and run CI in the scratch
+repository, but never push this repository: review the new commits and `PROGRESS.md`, then push `dev`
+yourself. Sessions need `RRLUA_SCRATCH_TOKEN_FILE` set to run CI. Push before continuing on another machine, because
 a session there only sees what is on GitHub. Merge `dev` to `main` yourself.
