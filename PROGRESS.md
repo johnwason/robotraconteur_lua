@@ -49,9 +49,10 @@ Next, in order:
 2. Done: TestService3 enums, complex, bools, exceptions, pods, `teststruct3` (every pod and
    namedarray shape, in fields, lists and varvalues) and namedarrays 1 to 5 (`test_ts3.lua`). The
    fill/verify helpers are ported to `tests/lua/seqgen.lua`; the server rejects a single changed
-   value. Multidim pod and namedarray arrays are lists with a `dims` field. Left: TestService5 from
-   `ServiceTestClient3.py`, skipping streaming members (M3). Exception subnames and params are not
-   exposed yet (Lua errors are strings).
+   value. Multidim pod and namedarray arrays are lists with a `dims` field. TestService5
+   (`test_ts5.lua`, from `ServiceTestClient3.py`) done for properties, functions and errors; its
+   generator members wait for M3. RR exception subnames and params are not exposed (Lua errors are
+   strings naming the RR error); listed under Ideas.
 3. Done: `host_sim connection` closes states with live connections and objrefs (3 cycles) against
    `librobotraconteur_test_server_lib`, and the service keeps working. Only TCP transport testing
    is required (see "Decisions and plan changes").
@@ -251,6 +252,8 @@ Out of scope for now. Do not act on these without a plan change.
 - Transparent `__index` proxy written in pure Lua on top of the explicit API.
 - LuaJIT FFI paths for very fast array access.
 - Use the TypeScript (Node.js) service and the Racket client as extra interoperability peers in CI.
+- Error objects for RR exceptions (a table or userdata with name, message, subname and params,
+  with `__tostring`) instead of strings, so scripts can read subnames and params.
 - Pass arrays of pods and namedarrays without a copy, e.g. a namedarray array as an `rr.array` of its
   element type with an extra leading dimension.
 
