@@ -76,6 +76,9 @@ class StateContext
     std::shared_ptr<NodeEntry> default_node();
 
     bool in_step = false;
+    // Nesting of waits that run the pump (blocking calls made from handlers run by the pump).
+    int pump_depth = 0;
+    static constexpr int kMaxPumpDepth = 8;
 
     // Track handlers so their references are released once their object is gone (Lua thread).
     void track(const std::shared_ptr<LuaHandlers>& h);

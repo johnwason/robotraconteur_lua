@@ -12,6 +12,9 @@
 //   connection  states with live connections to RR core's C++ test service (loaded from
 //               librobotraconteur_test_server_lib, path in RRLUA_TEST_SERVER_LIB) are closed
 //               without disconnecting, several times; the service keeps working
+//   streaming   (M3) a long frame loop streaming a wire and a pipe with listeners, stepping
+//               only every few frames: the queue and memory stay bounded; then a state closed
+//               while the service waits on its callback closes promptly
 
 #include "rrlua/lua.hpp"
 #include "rrlua/module.hpp"
@@ -26,6 +29,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace
@@ -186,48 +190,101 @@ void scenario_borrowed()
     std::printf("borrowed: host node survived both states closing\n");
 }
 
+// RR core's C++ test service, from librobotraconteur_test_server_lib (RRLUA_TEST_SERVER_LIB).
+struct TestServer
+{
+    int32_t (*start_)(const char*, uint32_t) = nullptr;
+    int32_t (*url_)(const char*, uint32_t, char*, uint32_t*) = nullptr;
+    int32_t (*stop_)() = nullptr;
+    bool running = false;
+
+    bool start()
+    {
+        const char* lib = std::getenv("RRLUA_TEST_SERVER_LIB");
+        if (!lib || !*lib)
+        {
+            fail("RRLUA_TEST_SERVER_LIB not set");
+            return false;
+        }
+        // RTLD_LOCAL: the library carries its own copy of RR core, which must stay separate.
+        void* h = dlopen(lib, RTLD_NOW | RTLD_LOCAL);
+        if (!h)
+        {
+            fail(std::string("dlopen: ") + dlerror());
+            return false;
+        }
+        start_ = reinterpret_cast<int32_t (*)(const char*, uint32_t)>(dlsym(h, "robotraconteur_test_server_lib_start"));
+        url_ = reinterpret_cast<int32_t (*)(const char*, uint32_t, char*, uint32_t*)>(
+            dlsym(h, "robotraconteur_test_server_lib_get_service_url"));
+        stop_ = reinterpret_cast<int32_t (*)()>(dlsym(h, "robotraconteur_test_server_lib_shutdown"));
+        if (!start_ || !url_ || !stop_)
+        {
+            fail("test server library symbols missing");
+            return false;
+        }
+        const char* name = "experimental.host_sim_test_server";
+        if (start_(name, static_cast<uint32_t>(std::strlen(name))) != 0)
+        {
+            fail("test server did not start");
+            return false;
+        }
+        running = true;
+        return true;
+    }
+
+    std::string url(const char* svc)
+    {
+        char buf[1024];
+        uint32_t len = sizeof buf;
+        if (url_(svc, static_cast<uint32_t>(std::strlen(svc)), buf, &len) != 0)
+        {
+            fail(std::string("no URL for ") + svc);
+            return std::string();
+        }
+        return std::string(buf, len);
+    }
+
+    void stop()
+    {
+        if (running)
+            stop_();
+        running = false;
+    }
+};
+
+lua_State* open_with_url(const std::string& url)
+{
+    lua_State* L = open_state();
+    lua_pushlstring(L, url.data(), url.size());
+    lua_setglobal(L, "URL");
+    return L;
+}
+
+long rss_kb()
+{
+    FILE* f = std::fopen("/proc/self/status", "r");
+    if (!f)
+        return -1;
+    char line[256];
+    long kb = -1;
+    while (std::fgets(line, sizeof line, f))
+        if (std::strncmp(line, "VmRSS:", 6) == 0)
+            kb = std::strtol(line + 6, nullptr, 10);
+    std::fclose(f);
+    return kb;
+}
+
 void scenario_connection()
 {
-    const char* lib = std::getenv("RRLUA_TEST_SERVER_LIB");
-    if (!lib || !*lib)
+    TestServer server;
+    if (!server.start())
+        return;
+    std::string service_url = server.url("RobotRaconteurTestService");
+    if (service_url.empty())
     {
-        fail("RRLUA_TEST_SERVER_LIB not set");
+        server.stop();
         return;
     }
-    // RTLD_LOCAL: the library carries its own copy of RR core, which must stay separate.
-    void* h = dlopen(lib, RTLD_NOW | RTLD_LOCAL);
-    if (!h)
-    {
-        fail(std::string("dlopen: ") + dlerror());
-        return;
-    }
-    using start_fn = int32_t (*)(const char*, uint32_t);
-    using url_fn = int32_t (*)(const char*, uint32_t, char*, uint32_t*);
-    using stop_fn = int32_t (*)();
-    auto start = reinterpret_cast<start_fn>(dlsym(h, "robotraconteur_test_server_lib_start"));
-    auto get_url = reinterpret_cast<url_fn>(dlsym(h, "robotraconteur_test_server_lib_get_service_url"));
-    auto stop = reinterpret_cast<stop_fn>(dlsym(h, "robotraconteur_test_server_lib_shutdown"));
-    if (!start || !get_url || !stop)
-    {
-        fail("test server library symbols missing");
-        return;
-    }
-    const char* name = "experimental.host_sim_test_server";
-    if (start(name, static_cast<uint32_t>(std::strlen(name))) != 0)
-    {
-        fail("test server did not start");
-        return;
-    }
-    char url[1024];
-    uint32_t url_len = sizeof url;
-    const char* svc = "RobotRaconteurTestService";
-    if (get_url(svc, static_cast<uint32_t>(std::strlen(svc)), url, &url_len) != 0)
-    {
-        fail("no service URL");
-        stop();
-        return;
-    }
-    std::string service_url(url, url_len);
     std::printf("connection: service at %s\n", service_url.c_str());
 
     for (int cycle = 0; cycle < 3; ++cycle)
@@ -264,8 +321,137 @@ void scenario_connection()
         "c:close()\n",
         "after closes");
     lua_close(L);
-    stop();
+    server.stop();
     std::printf("connection: 3 cycles of closing states with live connections\n");
+}
+
+
+const char* const kStreamScript = R"lua(
+rr = require("robotraconteur")
+node = rr.createNode()
+c = node:connectService(URL)
+w = c:connectWire("w1")
+p = c:connectPipe("p1")
+changed, received, max_queue = 0, 0, 0
+w:addValueChangedListener(function(v) changed = changed + 1; assert(v:numel() == 1000) end)
+p:addPacketReceivedListener(function()
+  while true do
+    local ok, v = p:tryReceivePacket()
+    if not ok then break end
+    assert(v:numel() == 1000)
+    received = received + 1
+  end
+end)
+ev = 0
+c:addEventListener("ev1", function() ev = ev + 1 end)
+data = rr.array("double", 1000)
+for i = 1, 1000 do data[i] = i end
+sent = 0
+-- One host frame. The host steps the state only every few frames (a busy or paused game).
+function frame(n)
+  w:setOutValue(data)
+  if n % 50 == 0 then c:asyncCallFunction(nil, "func1") end -- events from the service
+  if n % 4 == 0 then p:sendPacket(data); sent = sent + 1 end
+  local q = rr._queueSize()
+  if q > max_queue then max_queue = q end
+  if n % 5 == 0 then rr.step() end
+  return max_queue
+end
+)lua";
+
+void scenario_streaming()
+{
+    TestServer server;
+    if (!server.start())
+        return;
+    std::string url = server.url("RobotRaconteurTestService");
+    if (url.empty())
+    {
+        server.stop();
+        return;
+    }
+
+    // 1. A long-running frame loop: memory and the queue stay bounded.
+    lua_State* L = open_with_url(url);
+    if (!run(L, kStreamScript, "stream setup"))
+    {
+        lua_close(L);
+        server.stop();
+        return;
+    }
+    const int kFrames = 6000;
+    long rss_warm = 0;
+    auto t0 = std::chrono::steady_clock::now();
+    for (int n = 1; n <= kFrames; ++n)
+    {
+        lua_getglobal(L, "frame");
+        lua_pushinteger(L, n);
+        if (lua_pcall(L, 1, 0, 0) != 0)
+        {
+            fail(std::string("frame: ") + lua_tostring(L, -1));
+            break;
+        }
+        if (n == 1000)
+            rss_warm = rss_kb();
+        std::this_thread::sleep_for(std::chrono::microseconds(500));
+    }
+    double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    run(L, "for _ = 1, 50 do rr.sleep(0.01) end", "drain");
+    long rss_end = rss_kb();
+    lua_getglobal(L, "max_queue");
+    lua_getglobal(L, "changed");
+    lua_getglobal(L, "received");
+    lua_getglobal(L, "sent");
+    lua_getglobal(L, "ev");
+    double max_queue = lua_tonumber(L, -5), changed = lua_tonumber(L, -4), received = lua_tonumber(L, -3),
+           sent = lua_tonumber(L, -2), ev = lua_tonumber(L, -1);
+    lua_pop(L, 5);
+    std::printf("streaming: %d frames in %.1f s; wire listener %.0f calls, %.0f/%.0f packets, %.0f events, "
+                "max queue %.0f, RSS %ld -> %ld KB\n",
+                kFrames, secs, changed, received, sent, ev, max_queue, rss_warm, rss_end);
+    if (received != sent)
+        fail("pipe packets lost: " + std::to_string(received) + " of " + std::to_string(sent));
+    if (changed < 1)
+        fail("wire listener never ran");
+    if (ev < 1)
+        fail("no events received");
+    // Coalescing bounds the queue: at most one wire and one pipe notification, plus a few
+    // events and async completions per stepping interval.
+    if (max_queue > 32)
+        fail("queue grew to " + std::to_string(max_queue));
+    if (rss_warm > 0 && rss_end - rss_warm > 16 * 1024)
+        fail("RSS grew by " + std::to_string(rss_end - rss_warm) + " KB after warm-up");
+    lua_close(L);
+
+    // 2. A state closed while the service waits on its callback: the RR thread waiting for
+    // the callback is released at once, and closing does not wait for the request timeout.
+    lua_State* C = open_with_url(url);
+    run(C,
+        "rr = require('robotraconteur')\n"
+        "c = rr.createNode():connectService(URL)\n"
+        "c:setCallback('cb1', function() end)\n"
+        "op = c:asyncCallFunction(nil, 'test_callbacks')\n",
+        "callback pending");
+    // The request reaches the service, which calls cb1 and waits; the host does not step.
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    run(C, "assert(not op:isDone()); assert(rr._queueSize() >= 1, 'callback request queued')", "still pending");
+    auto c0 = std::chrono::steady_clock::now();
+    lua_close(C);
+    double close_secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - c0).count();
+    std::printf("streaming: closed a state with a pending callback in %.2f s\n", close_secs);
+    if (close_secs > 5)
+        fail("closing a state with a pending callback took " + std::to_string(close_secs) + " s");
+
+    // The service is unaffected.
+    lua_State* A = open_with_url(url);
+    run(A,
+        "local rr = require('robotraconteur')\n"
+        "local c = rr.createNode():connectService(URL)\n"
+        "assert(c:callFunction('meaning_of_life') == 42)\n"
+        "c:close()\n",
+        "after streaming");
+    lua_close(A);
+    server.stop();
 }
 
 } // namespace
@@ -279,9 +465,11 @@ int main(int argc, char** argv)
         scenario_borrowed();
     else if (std::strcmp(scenario, "connection") == 0)
         scenario_connection();
+    else if (std::strcmp(scenario, "streaming") == 0)
+        scenario_streaming();
     else
     {
-        std::fprintf(stderr, "usage: %s states|borrowed|connection\n", argv[0]);
+        std::fprintf(stderr, "usage: %s states|borrowed|connection|streaming\n", argv[0]);
         return 2;
     }
     std::printf("%s: %d failures\n", scenario, failures);

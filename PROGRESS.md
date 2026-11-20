@@ -22,7 +22,7 @@ locally on Lua 5.4.9 and LuaJIT 2.1, 9 tests each.
 | M2.2 `host_sim` harness | done, pending sanitizers | Scenarios `states`, `borrowed` and `connection` (states closed with live connections) pass. ASan leak in `connection` waits on the RR core fix |
 | M2.3 `rr.array`, marshalling | done | Every type, including multidim arrays of pods and namedarrays, round trips through the real wire format and against the C++ test server (TS1, TS3, TS5) |
 | M2.4 Connect, properties, functions, objrefs | done, pending sanitizers | TS1, TS3 and TS5 pass on both runtimes; full CI green except the two RR core sanitizer findings (see In progress) |
-| M3 Client streaming and async | in progress | Pumping blocking calls, events, callbacks, async ops, `rr.await`, wires and pipes done; `host_sim` long-run and large-array checks next |
+| M3 Client streaming and async | done locally, CI pending | Events, callbacks, wires, pipes, async ops, `rr.await`, nested-wait detection; `host_sim streaming` and the large-array check pass on both runtimes |
 | M4 Server core | not started | |
 | M5 Remaining parity | not started | |
 | M6 CoppeliaSim slice | human gate | Install and licensing needed |
@@ -70,8 +70,18 @@ core fix (M2 item 4 below). Done:
   `isUnreliable`, `direction`, `get/setRequestPacketAck`, `close`, and coalesced
   `addPacketReceivedListener(fn)` (fn() then drain). Tested against TS1 `p1`, `p2` and
   `pipe_check_error`. Values stay raw `MessageElement`s in the core until Lua reads them (D10).
-Next, in order: a
-`host_sim` long-running loop (no leak or queue growth) and a state closed while a callback waits;
-large arrays over wires without table conversion.
+- `host_sim streaming`: 6,000 host frames streaming a 1,000-double wire value every frame and a
+  pipe packet every 4th, with value-changed and packet-received listeners and events, stepping
+  only every 5th frame: queue size never above 3, RSS +0.3 MB after warm-up, 1,500/1,500 packets.
+  A state closed while the service waits on its callback closes in 0.5 s (not the request timeout)
+  and the service keeps working.
+- Large arrays: 8 MB of doubles through a pipe and a wire, both directions, costs 0.036 s of
+  process CPU and arrives as `rr.array` (no table conversion).
+- Deadlock detection: `rr.step` inside a task raises (M2.1); blocking calls nested in handlers are
+  limited to depth 8 and checked before anything is sent, so a callback that triggers itself
+  fails with a clear error instead of recursing until the stack or the service's threads run out.
+  Every other wait is bounded by the node's request timeout. Reentrant server handlers are M4.
+M3 acceptance: the event/callback/wire/pipe tests, the `host_sim` long-running loop and the
+large-array check pass on both runtimes; a full sanitizer CI run is next.
 
 M2 status:

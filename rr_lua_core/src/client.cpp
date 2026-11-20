@@ -465,7 +465,7 @@ namespace
 RR_INTRUSIVE_PTR<MessageEntry> request(lua_State* L, const RR_SHARED_PTR<DynamicStub>& s,
                                        const RR_INTRUSIVE_PTR<MessageEntry>& req)
 {
-    auto c = std::make_shared<Completion<RR_INTRUSIVE_PTR<MessageEntry> > >(state_queue(L));
+    auto c = std::make_shared<Completion<RR_INTRUSIVE_PTR<MessageEntry> > >(blocking_queue(L));
     s->AsyncProcessRequest(req, c->handler(), request_timeout(s->RRGetNode()));
     return c->wait(L);
 }
@@ -563,7 +563,7 @@ Client* Client::getObjRef(lua_State* L, const std::string& name)
 {
     RR_SHARED_PTR<DynamicStub> s = stub();
     find_member<ObjRefDefinition>(s->objtype, name, "objref");
-    auto c = std::make_shared<Completion<RR_SHARED_PTR<RRObject> > >(state_queue(L));
+    auto c = std::make_shared<Completion<RR_SHARED_PTR<RRObject> > >(blocking_queue(L));
     s->AsyncFindObjRef(name, c->handler(), request_timeout(s->RRGetNode()));
     return new Client(L, as_dynamic(c->wait(L), "objref '" + name + "'"), node_, false);
 }
@@ -584,7 +584,7 @@ Client* Client::getObjRef(lua_State* L, const std::string& name, rl::Arg index)
     }
     else
         throw InvalidArgumentException("objref index must be an int32 integer or a string");
-    auto c = std::make_shared<Completion<RR_SHARED_PTR<RRObject> > >(state_queue(L));
+    auto c = std::make_shared<Completion<RR_SHARED_PTR<RRObject> > >(blocking_queue(L));
     s->AsyncFindObjRef(name, ind, c->handler(), request_timeout(s->RRGetNode()));
     return new Client(L, as_dynamic(c->wait(L), "objref '" + name + "'"), node_, false);
 }
@@ -602,7 +602,7 @@ void Client::close(lua_State* L)
     closed_ = true;
     if (!node_->shutdown)
     {
-        auto c = std::make_shared<Completion<bool> >(state_queue(L));
+        auto c = std::make_shared<Completion<bool> >(blocking_queue(L));
         std::shared_ptr<Completion<bool> > cc = c;
         node_->node->AsyncDisconnectService(stub_, [cc]() { cc->complete(true, RR_SHARED_PTR<RobotRaconteurException>()); });
         c->wait(L);
@@ -805,7 +805,7 @@ WireConnection* Client::connectWire(lua_State* L, const std::string& name)
 {
     RR_SHARED_PTR<DynamicStub> s = stub();
     RR_SHARED_PTR<LuaWireClient> w = s->wire(name);
-    auto c = std::make_shared<Completion<RR_SHARED_PTR<WireConnectionBase> > >(state_queue(L));
+    auto c = std::make_shared<Completion<RR_SHARED_PTR<WireConnectionBase> > >(blocking_queue(L));
     w->connect(c->handler(), request_timeout(s->RRGetNode()));
     RR_SHARED_PTR<LuaWireConnection> conn = RR_DYNAMIC_POINTER_CAST<LuaWireConnection>(c->wait(L));
     if (!conn)
@@ -819,7 +819,7 @@ PipeEndpoint* Client::connectPipe(lua_State* L, const std::string& name, int ind
 {
     RR_SHARED_PTR<DynamicStub> s = stub();
     RR_SHARED_PTR<LuaPipeClient> p = s->pipe(name);
-    auto c = std::make_shared<Completion<RR_SHARED_PTR<PipeEndpointBase> > >(state_queue(L));
+    auto c = std::make_shared<Completion<RR_SHARED_PTR<PipeEndpointBase> > >(blocking_queue(L));
     p->connect(index, c->handler(), request_timeout(s->RRGetNode()));
     RR_SHARED_PTR<LuaPipeEndpoint> e = RR_DYNAMIC_POINTER_CAST<LuaPipeEndpoint>(c->wait(L));
     if (!e)
@@ -832,7 +832,7 @@ namespace
 rl::Ret peek_wire(lua_State* L, const RR_SHARED_PTR<DynamicStub>& s, const std::string& name, bool in)
 {
     RR_SHARED_PTR<LuaWireClient> w = s->wire(name);
-    auto c = std::make_shared<Completion<RR_INTRUSIVE_PTR<RRValue> > >(state_queue(L));
+    auto c = std::make_shared<Completion<RR_INTRUSIVE_PTR<RRValue> > >(blocking_queue(L));
     std::shared_ptr<Completion<RR_INTRUSIVE_PTR<RRValue> > > cc = c;
     w->peek(
         in,
@@ -858,7 +858,7 @@ void Client::pokeWireOutValue(const std::string& name, rl::Arg value)
     RR_SHARED_PTR<LuaWireClient> w = s->wire(name);
     RR_INTRUSIVE_PTR<MessageElement> el = pack_element(value.L, value.idx, w->type, s->marshal_context());
     el->ElementName = "value";
-    auto c = std::make_shared<VoidCompletion>(state_queue(value.L));
+    auto c = std::make_shared<VoidCompletion>(blocking_queue(value.L));
     w->poke(el, c->handler(), request_timeout(s->RRGetNode()));
     c->wait(value.L);
 }
@@ -869,7 +869,7 @@ Client* connect_service(lua_State* L, const std::shared_ptr<NodeEntry>& node, co
 {
     if (node->shutdown)
         throw InvalidOperationException("node has been shut down");
-    auto c = std::make_shared<Completion<RR_SHARED_PTR<RRObject> > >(state_queue(L));
+    auto c = std::make_shared<Completion<RR_SHARED_PTR<RRObject> > >(blocking_queue(L));
     node->node->AsyncConnectService(url, "", RR_INTRUSIVE_PTR<RRMap<std::string, RRValue> >(), NULL, "",
                                     c->handler(), request_timeout(node->node));
     RR_SHARED_PTR<RRObject> o = c->wait(L);

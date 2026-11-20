@@ -390,6 +390,42 @@ t.check("pipes: packets echoed by the server, listeners, acks", function()
   t.raises(function() r:connectWire("p1") end, "not found")
 end)
 
+t.check("large arrays stream as rr.array without table conversion", function()
+  local n = 1000000 -- 8 MB of doubles
+  local big = rr.array("double", n)
+  for i = 1, n, 997 do big[i] = i * 0.5 end
+  local e = r:connectPipe("p1")
+  local w = r:connectWire("w1")
+  local t0 = os.clock()
+  e:sendPacket(big)
+  wait_for(function() return e:available() == 1 end, "the large packet")
+  local back = e:receivePacket()
+  w:setOutValue(big)
+  wait_for(function() local ok, v = w:tryGetInValue(); return ok and v:numel() == n end, "the large wire value")
+  local wback = w:getInValue()
+  local cpu = os.clock() - t0
+  t.truthy(rr.isarray(back) and rr.isarray(wback), "received as rr.array")
+  t.truthy(back == big and wback == big, "values")
+  io.write(string.format("  8 MB through a pipe and a wire, both ways: %.3f s of CPU in this process\n", cpu))
+  t.truthy(cpu < 5, "large array CPU time " .. cpu)
+  e:close(); w:close()
+end)
+
+t.check("deadlock detection: a callback that triggers itself fails cleanly", function()
+  local depth = 0
+  for _, cb in ipairs({ "cb2", "cb3", "cb_meaning_of_life", "cb_errtest" }) do r:setCallback(cb, nil) end
+  r:setCallback("cb1", function()
+    depth = depth + 1
+    r:callFunction("test_callbacks") -- calls cb1 again, nesting blocking calls
+  end)
+  local err = t.raises(function() r:callFunction("test_callbacks") end)
+  t.truthy(depth >= 2 and depth <= 9, "nesting stopped at depth " .. depth)
+  r:setCallback("cb1", nil)
+  t.raises(function() rr.step(); r:callFunction("test_callbacks") end)
+  t.eq(r:callFunction("meaning_of_life"), 42, "client still works")
+  io.write("  nested depth ", depth, ": ", (err:gsub("\n.*", "")), "\n")
+end)
+
 t.check("close", function()
   r:close(); r:close()
   t.raises(function() r:getProperty("d1") end, "client has been closed")

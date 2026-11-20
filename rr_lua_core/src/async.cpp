@@ -12,9 +12,35 @@ namespace rl
 
 std::shared_ptr<DispatchQueue> state_queue(lua_State* L) { return StateContext::require(L)->queue(); }
 
+namespace
+{
+void check_depth(StateContext* ctx)
+{
+    if (ctx->pump_depth >= StateContext::kMaxPumpDepth)
+        throw RobotRaconteur::InvalidOperationException(
+            "blocking calls nested too deeply in event, callback or completion handlers (a handler "
+            "that triggers itself, or a likely deadlock); use an async call in the handler");
+}
+} // namespace
+
+std::shared_ptr<DispatchQueue> blocking_queue(lua_State* L)
+{
+    StateContext* ctx = StateContext::require(L);
+    check_depth(ctx);
+    return ctx->queue();
+}
+
 void pump_until(lua_State* L, const std::function<bool()>& done, boost::chrono::steady_clock::time_point deadline)
 {
-    std::shared_ptr<DispatchQueue> q = state_queue(L);
+    StateContext* ctx = StateContext::require(L);
+    check_depth(ctx);
+    struct Depth
+    {
+        int& d;
+        explicit Depth(int& x) : d(x) { ++d; }
+        ~Depth() { --d; }
+    } depth(ctx->pump_depth);
+    std::shared_ptr<DispatchQueue> q = ctx->queue();
     for (;;)
     {
         std::uint64_t gen = q->generation();

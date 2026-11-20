@@ -423,7 +423,7 @@ void WireConnection::close(lua_State* L)
     if (closed_)
         return;
     closed_ = true;
-    auto c = std::make_shared<VoidCompletion>(state_queue(L));
+    auto c = std::make_shared<VoidCompletion>(blocking_queue(L));
     c_->AsyncClose(c->handler(), request_timeout(c_->GetNode()));
     try
     {
@@ -456,7 +456,7 @@ double PipeEndpoint::sendPacket(rl::Arg value)
 {
     RR_SHARED_PTR<LuaPipeEndpoint> e = ep();
     RR_INTRUSIVE_PTR<MessageElement> el = pack_value(value, e->type, stub_);
-    auto c = std::make_shared<Completion<uint32_t> >(state_queue(value.L));
+    auto c = std::make_shared<Completion<uint32_t> >(blocking_queue(value.L));
     e->send(el, c->handler());
     return static_cast<double>(c->wait(value.L));
 }
@@ -515,7 +515,7 @@ void PipeEndpoint::close(lua_State* L)
     if (closed_)
         return;
     closed_ = true;
-    auto c = std::make_shared<VoidCompletion>(state_queue(L));
+    auto c = std::make_shared<VoidCompletion>(blocking_queue(L));
     e_->AsyncClose(c->handler(), request_timeout(e_->GetNode()));
     try
     {

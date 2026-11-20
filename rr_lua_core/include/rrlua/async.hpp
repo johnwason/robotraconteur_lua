@@ -94,6 +94,9 @@ std::string lua_error_text(lua_State* L, int idx);
 
 // The calling state's queue (throws if the module was never opened in this state).
 std::shared_ptr<DispatchQueue> state_queue(lua_State* L);
+// The queue for a blocking call: also checks, before anything is sent, that the call may wait
+// (blocking calls nested in handlers are limited; see pump_until).
+std::shared_ptr<DispatchQueue> blocking_queue(lua_State* L);
 
 // The request timeout of a node in RR's int32 milliseconds.
 int32_t request_timeout(const RR_SHARED_PTR<RobotRaconteur::RobotRaconteurNode>& node);
