@@ -69,6 +69,16 @@ a Lua service on a host-owned node and a Lua client on its own node over TCP; th
 is closed with the client connected (the client's next call fails cleanly) and recreated three
 times (the client reconnects and calls), then the client's state is closed and another client's
 node is shut down while connected; the service keeps serving new clients.
-M4 acceptance: every item passes locally on both runtimes; a full sanitizer CI run is next
-(expected to show only the RR core findings).
+M4 acceptance: every item passes locally on both runtimes. Full CI run 44804134673 (at
+`8fd171e`): secret scan and `verify` green (17 tests per runtime, including the Python client);
+sanitizers show only the RR core findings:
+- ASan: `host_sim connection` and `host_sim streaming` unchanged (1,334,910 and 241,494 bytes;
+  the test server library's part is now suppressed), and `host_sim service` 189,093 bytes with
+  the same signature: all indirect, rooted in client nodes created by the states and shut down at
+  teardown with live connections (`StateContext::create_node`/`teardown`, stub factories, RR
+  core `WallTimer::Start`). No frame from the service code (`LuaServiceObject`,
+  `LuaServiceSkel`, server tasks). Not yet reproduced locally with a clean-close experiment as the
+  streaming leak was.
+- TSan: the same lock-order inversion, now also in `server.lua_client` and `host_sim service`;
+  TSan halts there, so the server threading is checked once the core fix is in.
 
