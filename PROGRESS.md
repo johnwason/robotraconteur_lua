@@ -19,7 +19,7 @@ pushes.
 | M0.5 Sanitizer builds and teardown stress | done | ASan+UBSan+LSan and TSan clean on GitHub (scratch run 44697703442), 3 tests each; run with `scripts/remote-ci.sh` |
 | M0.6 GitHub Actions CI | in progress | `ci.yml` written; YAML parses; not run until the human pushes |
 | M1 Numerics | removed | Dropped from scope 2026-11-11; see "Decisions and plan changes" |
-| M2.1 Dispatch queue, `rr.step` | not started | |
+| M2.1 Dispatch queue, `rr.step` | in progress | Nodes, default node, borrowed-node C++ API, per-state queue, `rr.step(budget)`; Lua tests pass on both runtimes. Teardown with live threads is tested in M2.2 `host_sim` |
 | M2.2 `host_sim` harness | not started | |
 | M2.3 `rr.array`, marshalling | not started | |
 | M2.4 Connect, properties, functions, objrefs | not started | |
