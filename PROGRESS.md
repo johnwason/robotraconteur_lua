@@ -44,7 +44,8 @@ vector reader (`rr._testVector`), and TestService1 properties (all numeric types
 64-bit boxes, string, struct from the server), functions, remote exceptions and objrefs against
 `robotraconteur_test_server` (`tests/servicetest/test_ts1.lua`, `RUN_SERIAL`, port per runtime).
 Next, in order:
-1. Done for TestService1 properties, functions, objrefs. Left: the rest of `TestObjRefs` (`o6_op`).
+1. Done: TestService1 properties, functions, objrefs, including the `o6` varobject swaps and a
+   TestService2 object pulled on demand.
 2. TestService3: enums, complex, bools and exceptions done (`test_ts3.lua`). Left: pods and
    namedarrays, which need a Lua port of the LFSR fill/verify helpers in
    `test/python/RobotRaconteurTest/service_test_util.py` (`ServiceTest2_fill_testpod1`, ...) and
