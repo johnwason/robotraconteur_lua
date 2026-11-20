@@ -87,5 +87,13 @@ Done (M5.4, authentication):
   file format uses.
 - Tested: TS1 `RobotRaconteurTestService_auth` (two users, a wrong password, no credentials) as
   `ServiceTestClient.py` does, and a Lua service with a password file.
-Next: the MATLAB coverage port and the TypeScript/Racket review (M5 acceptance).
+Done (M5.5, MATLAB coverage port): reviewed `test/matlab/RobotRaconteurMatlabTest.m`,
+`RobotRaconteurMatlabTest2.m`, `RobotRaconteurMatlabEmptyArrayTest.m` and the MATLAB service test
+client. Already covered by TS1/TS3 and the server tests: every TS1 property type, structs,
+functions, TS3 bools, complex, enums, pods, namedarrays, `teststruct3`, generators, events,
+service properties/functions/structs. Ported now: TS1 varvalue properties (`var_num`, `var_str`,
+`var_struct`, mutation-checked) and `nulltest`; the empty-array checks (`d2`, `i32_2`, `str1`,
+`list_d1`, TS3 `testnamedarray3` marshal without a DataTypeError); TS3 bool memories `c_m5`/`c_m6`.
+Not ported (gap): `pod_m1`, `pod_m2`, `namedarray_m1` (pod and namedarray memories not supported).
+Next: the TypeScript/Racket test review (M5 acceptance).
 

@@ -512,6 +512,30 @@ t.check("authentication against RobotRaconteurTestService_auth", function()
   t.raises(function() node:connectService(url, { username = 5 }) end, "username must be a string")
 end)
 
+-- Ported from RR core's test/matlab/RobotRaconteurMatlabTest.m (varvalue properties, null).
+t.check("varvalue properties and null (MATLAB test port)", function()
+  same(r:getProperty("var_num"), V("ts1.var_num.to_client", "int32"), "var_num")
+  r:setProperty("var_num", rr.varvalue("int32[]", V("ts1.var_num.to_service", "int32")))
+  t.raises(function() r:setProperty("var_num", rr.varvalue("int32[]", { 1 })) end) -- the server checks it
+  t.eq(r:getProperty("var_str"), "Hello Client!")
+  r:setProperty("var_str", "Hello Server!")
+  local vs = r:getProperty("var_struct")
+  same(vs.mydat, V("ts1.var_struct.to_client", "double"), "var_struct")
+  r:setProperty("var_struct", rr.varvalue("com.robotraconteur.testing.TestService1.teststruct2",
+    { mydat = V("ts1.var_struct.to_service", "double") }))
+  t.eq(r:getProperty("nulltest"), nil)
+  r:setProperty("nulltest", nil)
+end)
+
+-- Ported from RR core's test/matlab/RobotRaconteurMatlabEmptyArrayTest.m: empty values must
+-- marshal (the server may still reject them, but never with a DataTypeError).
+t.check("empty arrays marshal (MATLAB test port)", function()
+  for name, v in pairs({ d2 = rr.array("double", 0), i32_2 = rr.array("int32", 0), str1 = "", list_d1 = {} }) do
+    local ok, err = pcall(function() r:setProperty(name, v) end)
+    t.truthy(ok or not tostring(err):find("DataTypeError"), name .. ": " .. tostring(err))
+  end
+end)
+
 t.check("close", function()
   r:close(); r:close()
   t.raises(function() r:getProperty("d1") end, "client has been closed")
