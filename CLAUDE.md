@@ -69,9 +69,13 @@ is local developer tooling for git hooks (`pre-commit` and the pinned gitleaks h
 host.
 
 Not allowed without a human:
-- Pushing anything, to any branch. Only the human pushes.
-- Opening issues or PRs, or pushing to any other repository, including upstream Robot Raconteur and
-  Tesseract and any fork of them.
+- Pushing anything, to any branch. Only the human pushes. One exception, at the project owner's
+  direction: `scripts/remote-sanitizers.sh` pushes a tree snapshot (no history) as an orphan branch
+  `rr-lua-sanitizers/<sha>` to the public repository `johnwason/github-actions-scratch` to run the
+  sanitizers on GitHub Actions. Its token lives in a file outside the repository, named by
+  `RRLUA_SCRATCH_TOKEN_FILE`; never print it, commit it, or put it in any git config.
+- Opening issues or PRs, or pushing to any other repository (except the scratch branches above),
+  including upstream Robot Raconteur and Tesseract and any fork of them.
 - Modifying any checkout outside this repository. Upstream sources are read-only references.
 - `sudo` or installing system packages on the host. System packages belong in the `Containerfile`. If
   the host lacks podman, record it as a blocker.
@@ -440,7 +444,10 @@ Prerequisites run top to bottom unless noted. Add detail to `PROGRESS.md` as nee
 - **M0.5** `scripts/verify-sanitizers.sh`: separate ASan and TSan builds of RR core and the binding,
   and a repeated teardown stress test. TSan is unreliable unless RR core is instrumented too. This is
   slow, so it is not part of `verify.sh`. Run it at the end of M2 through M5, and when touching the
-  error guard, dispatch queue or teardown code.
+  error guard, dispatch queue or teardown code. **Run it on GitHub, never locally:**
+  `scripts/remote-sanitizers.sh` runs it (and `verify.sh`) in `johnwason/github-actions-scratch`.
+  Local TSan fails on hosts with 32 bits of mmap ASLR entropy, and fixing that locally would need
+  `sudo` or a relaxed container seccomp profile, both off limits.
 - **M0.6** `.github/workflows/ci.yml`. CI only checks the work; no agent runs in Actions.
   - Triggers: `push` to `dev` and `main`, `workflow_dispatch`, and a weekly `schedule` for sanitizers.
     Never `pull_request_target` or issue and comment events. Schedules only run from the repository's

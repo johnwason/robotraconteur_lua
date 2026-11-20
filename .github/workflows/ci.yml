@@ -62,6 +62,9 @@ jobs:
         with:
           path: .deps
           key: ${{ steps.key.outputs.deps }}
+      # GCC 13's TSan aborts ("unexpected memory mapping") with 32 bits of mmap ASLR entropy.
+      - name: Reduce mmap ASLR entropy
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
       - name: Bootstrap
         run: scripts/bootstrap.sh
       - name: Sanitizers
