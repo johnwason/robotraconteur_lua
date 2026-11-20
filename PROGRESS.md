@@ -16,7 +16,7 @@ pushes.
 | M0.2 `bootstrap.sh` | done | All steps ran in the container (in two passes after fixes); stamps make reruns no-ops |
 | M0.3 `verify.sh` | done | `--network none`; static checks (singleton, absolute paths), then both runtimes |
 | M0.4 Trivial module, error guard | done | `tests/m0`; numbers under Measurements |
-| M0.5 Sanitizer builds and teardown stress | in progress | ASan+UBSan+LSan clean locally after the `-z nodelete` fix; TSan moved to GitHub (`scripts/remote-sanitizers.sh`) |
+| M0.5 Sanitizer builds and teardown stress | done | ASan+UBSan+LSan and TSan clean on GitHub (scratch run 44697703442), 3 tests each; run with `scripts/remote-sanitizers.sh` |
 | M0.6 GitHub Actions CI | in progress | `ci.yml` written; YAML parses; not run until the human pushes |
 | M1 Numerics | removed | Dropped from scope 2026-11-11; see "Decisions and plan changes" |
 | M2.1 Dispatch queue, `rr.step` | not started | |
@@ -34,8 +34,8 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
 
 ## Next
 
-Finish M0.5 with `scripts/remote-sanitizers.sh` (TSan and ASan on GitHub). Then M0.6 once CI has run
-on `dev`, and confirm M0 acceptance from a clean clone. Then M2.1.
+M0.6 needs the human to push `dev`, then a green CI run there; the scratch runs already showed the
+`verify` steps pass on a clean `ubuntu-24.04` runner. Then confirm M0 acceptance and start M2.1.
 
 ## In progress
 
@@ -190,6 +190,14 @@ Out of scope for now. Do not act on these without a plan change.
 ## Session log
 
 Newest first. Each entry: date, machine-independent summary, what was verified and how.
+
+- 2026-11-20: M0.5 done. Sanitizers moved to GitHub at the project owner's direction
+  (`scripts/remote-sanitizers.sh`, scratch repository, orphan branches). First run (44694486971):
+  `verify.sh` and TSan passed, ASan/LSan found RR core leaking shut-down nodes. Worked around with
+  `rl::ThreadPool` and `rl::init_node`, added the deterministic `node_release` test (mutation-checked
+  against RR's stock pool), and wrote an upstream proposal. Second run (44697703442): ASan+UBSan+LSan,
+  TSan and `verify.sh` all passed, 3 sanitizer tests each; the job logs were read to confirm the
+  tests ran. `verify.sh` also passes locally on both runtimes (4 tests each).
 
 - 2026-11-11: M0.1–M0.4 done; M0.5 and M0.6 written. Verified with `scripts/bootstrap.sh` then
   `scripts/verify.sh` in the container on x86_64 (both runtimes, 3 tests each, all passing). The M0.4
