@@ -67,6 +67,13 @@ def main():
     assert c.get_kids(7).hello("py") == "hello py from 7"
     print("ok objrefs")
 
+    # generators
+    assert list(c.count(3).NextAll()) == [1, 2, 3]
+    g = c.running_sum()
+    assert g.Next(1.0) == 1.0 and g.Next(2.5) == 3.5
+    g.Close()
+    print("ok generators")
+
     # wires: the broadcaster (updated by the Lua service every step) and the receiver
     w = c.state.Connect()
     wait_for(lambda: w.InValueValid, "the broadcast value")

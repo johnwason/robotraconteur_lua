@@ -129,6 +129,46 @@ t.check("wire peek and poke", function()
   t.raises(function() r:pokeWireOutValue("peekwire", 1) end)
 end)
 
+t.check("generators", function()
+  local all = r:callGenerator("gen_func1"):nextAll()
+  t.eq(#all, 16); t.eq(all[1], 0); t.eq(all[16], 15)
+  local g1 = r:callGenerator("gen_func1")
+  t.eq(g1:next(), 0); t.eq(g1:next(), 1)
+  g1:close()
+  local b = r:callGenerator("gen_func2", "gen_func2_a_param"):nextAll()
+  t.eq(#b, 16); t.eq(b[1]:type(), "uint8"); t.eq(b[16][1], 15)
+
+  local g = r:callGenerator("gen_func4")
+  for _ = 1, 3 do g:next({}) end
+  local v = g:next({ 2, 3, 4 })
+  t.eq(v[1], 5); t.eq(v[3], 7) -- the server adds its step count (3)
+  g:abort()
+  t.raises(function() g:next({}) end)
+
+  local g2 = r:callGenerator("gen_func4")
+  g2:next({ 2, 3, 4 })
+  g2:close()
+  t.raises(function() g2:next({}) end, "StopIteration")
+  t.eq(g2:tryNext({}), false)
+
+  local g3 = r:callGenerator("gen_func4")
+  for _ = 1, 3 do t.eq((g3:tryNext({})), true) end
+  local ok, v3 = g3:tryNext({ 2, 3, 4 }); t.eq(ok, true); t.eq(v3[1], 5)
+  g3:abort()
+
+  -- The server's generator stops by itself after 8 values.
+  local g4 = r:callGenerator("gen_func4")
+  local n = 0
+  while g4:tryNext({ 1 }) do n = n + 1 end
+  t.eq(n, 8)
+
+  t.raises(function() r:callGenerator("gen_func4", 1) end, "takes 0 arguments")
+  t.raises(function() r:callGenerator("gen_func1"):next(1) end, "takes no parameter")
+  t.raises(function() r:callGenerator("gen_func4"):next() end, "takes a parameter")
+  t.raises(function() r:callFunction("gen_func1") end, "is a generator")
+  t.raises(function() r:callGenerator("test_exception_params1") end, "not a generator")
+end)
+
 r:close()
 node:shutdown()
 st.stop_server()

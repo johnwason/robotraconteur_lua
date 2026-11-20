@@ -15,6 +15,8 @@ object Root
     function void fail(string msg)
     function Point midpoint(Point a, Point b)
     function void ping()
+    function int32{generator} count(int32 n)
+    function double{generator} running_sum(double{generator} x)
     event moved(Point p, double t)
     objref Child child
     objref Child{int32} kids

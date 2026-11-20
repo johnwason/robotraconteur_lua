@@ -20,6 +20,7 @@
 
 #include <boost/thread/mutex.hpp>
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -142,6 +143,8 @@ class LuaServiceSkel : public RobotRaconteur::ServiceSkel
     std::string GetObjectType() RR_OVERRIDE;
 
     RR_SHARED_PTR<LuaServiceObject> object();
+    // Register a generator server made by make(index); returns the index (any thread).
+    int32_t add_generator(const std::function<RR_SHARED_PTR<RobotRaconteur::GeneratorServerBase>(int32_t)>& make);
     void send_event(const RR_INTRUSIVE_PTR<RobotRaconteur::MessageEntry>& m) { SendEvent(m); }
 
     // Answer a queued request (any thread). Exactly one of value and err is set (value may be

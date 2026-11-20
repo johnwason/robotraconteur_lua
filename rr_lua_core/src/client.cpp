@@ -3,6 +3,7 @@
 
 #include "rrlua/array.hpp"
 #include "rrlua/async.hpp"
+#include "rrlua/generator.hpp"
 #include "rrlua/ops.hpp"
 #include "rrlua/server.hpp"
 
@@ -564,6 +565,8 @@ int Client::call_function(lua_State* L)
     unpack_element(L, res->FindElement("return"), f->ReturnType, ctx);
     return 1;
 }
+
+Generator* Client::call_generator(lua_State* L) { return rl::call_generator(L, stub()); }
 
 Client* Client::getObjRef(lua_State* L, const std::string& name)
 {

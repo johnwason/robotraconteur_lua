@@ -19,6 +19,7 @@ node:registerServiceType(DEF)
 local port = node:startTcpServer(0)
 
 local state = { speed = 1.5, pos = { x = 0, y = 0 } }
+gen_events = {}
 local svc
 svc = node:registerService("svc", "experimental.lua_server_test.Root", {
   getProperty = function(name)
@@ -32,6 +33,23 @@ svc = node:registerService("svc", "experimental.lua_server_test.Root", {
   callFunction = function(name, ...)
     if name == "add" then local a, b = ...; return a + b end
     if name == "fail" then error((...)) end
+    if name == "count" then
+      local n, i = ..., 0
+      return function()
+        i = i + 1
+        if i > n then error(rr.StopIteration) end
+        if i == 99 then error("bad count") end
+        return i
+      end
+    end
+    if name == "running_sum" then
+      local sum = 0
+      return {
+        next = function(self, x) sum = sum + x; return sum end,
+        close = function(self) gen_events[#gen_events + 1] = "close" end,
+        abort = function(self) gen_events[#gen_events + 1] = "abort" end,
+      }
+    end
     if name == "midpoint" then
       local a, b = ...
       return { x = (a.x + b.x) / 2, y = (a.y + b.y) / 2 }
@@ -86,7 +104,7 @@ io.write(log)
 
 t.check("the Python client passed every check", function()
   t.eq(status, "0", "python exit status")
-  for _, what in ipairs({ "properties", "functions", "events", "objrefs", "wires", "pipes", "done" }) do
+  for _, what in ipairs({ "properties", "functions", "events", "objrefs", "generators", "wires", "pipes", "done" }) do
     t.truthy(log:find("ok " .. what, 1, true), "python check " .. what)
   end
 end)

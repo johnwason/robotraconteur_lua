@@ -26,6 +26,8 @@
 namespace rl
 {
 
+class Generator;
+
 // A ServiceStub for any object type, driven by its ServiceEntryDefinition.
 class DynamicStub : public virtual RobotRaconteur::ServiceStub
 {
@@ -142,6 +144,8 @@ class Client
 
     // obj:callFunction(name, ...) (registered as a native method): stack 1 = self.
     int call_function(lua_State* L);
+    // obj:callGenerator(name, ...) (native): pushes a Generator handle.
+    Generator* call_generator(lua_State* L);
 
     // Async (natives; stack 1 = self, 2 = handler or nil). Each pushes an op (rrlua/ops.hpp);
     // the handler runs as handler(value, err) in the pump.

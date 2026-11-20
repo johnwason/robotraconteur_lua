@@ -4,6 +4,7 @@
 #include "rrlua/array.hpp"
 #include "rrlua/async.hpp"
 #include "rrlua/client.hpp"
+#include "rrlua/generator.hpp"
 #include "rrlua/marshal.hpp"
 
 #include <stdexcept>
@@ -147,6 +148,19 @@ class ServerTask : public Task
             }
             case LuaServiceSkel::Kind::function: {
                 RR_SHARED_PTR<FunctionDefinition> f = member<FunctionDefinition>(obj->type, name, "function");
+                if (f->IsGenerator())
+                {
+                    // The handler returns a Lua generator; serve it and answer with its index.
+                    RR_SHARED_PTR<TypeDefinition> rt, pt;
+                    std::vector<RR_SHARED_PTR<TypeDefinition> > params;
+                    generator_types(f, rt, pt, params);
+                    for (const RR_SHARED_PTR<TypeDefinition>& p : params)
+                        unpack_element(L, m_->FindElement(p->Name), p, ctx);
+                    call_lua(L, 1 + static_cast<int>(params.size()), 1);
+                    int32_t index = register_lua_generator(L, skel, name, f, ctx, ep_);
+                    out = CreateMessageElement("index", ScalarToRRArray<int32_t>(index));
+                    break;
+                }
                 for (const RR_SHARED_PTR<TypeDefinition>& p : f->Parameters)
                     unpack_element(L, m_->FindElement(p->Name), p, ctx);
                 bool is_void = f->ReturnType->Type == DataTypes_void_t;
@@ -453,6 +467,14 @@ RR_INTRUSIVE_PTR<MessageEntry> LuaServiceSkel::queue_request(Kind kind, const RR
     if (!q->post(std::move(t)))
         return RR_INTRUSIVE_PTR<MessageEntry>(); // the dropped task answered with an error
     return RR_INTRUSIVE_PTR<MessageEntry>();     // answered later by the task (async)
+}
+
+int32_t LuaServiceSkel::add_generator(const std::function<RR_SHARED_PTR<GeneratorServerBase>(int32_t)>& make)
+{
+    boost::mutex::scoped_lock lock(generators_lock);
+    int32_t index = get_new_generator_index();
+    generators.insert(std::make_pair(index, make(index)));
+    return index;
 }
 
 RR_INTRUSIVE_PTR<MessageEntry> LuaServiceSkel::CallGetProperty(const RR_INTRUSIVE_PTR<MessageEntry>& m)

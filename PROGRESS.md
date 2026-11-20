@@ -23,8 +23,8 @@ locally on Lua 5.4.9 and LuaJIT 2.1, 9 tests each.
 | M2.3 `rr.array`, marshalling | done | Every type, including multidim arrays of pods and namedarrays, round trips through the real wire format and against the C++ test server (TS1, TS3, TS5) |
 | M2.4 Connect, properties, functions, objrefs | done, pending sanitizers | TS1, TS3 and TS5 pass on both runtimes; full CI green except the two RR core sanitizer findings (see In progress) |
 | M3 Client streaming and async | done, sanitizer CI pending core fix | Events, callbacks, wires, pipes, async ops, `rr.await`, nested-wait detection; `host_sim streaming` and the large-array check pass on both runtimes |
-| M4 Server core | done locally, CI pending | Services with properties, functions, events, objref registry, wire broadcasters and receivers, pipes; Python client and `host_sim service` pass on both runtimes |
-| M5 Remaining parity | not started | |
+| M4 Server core | done, sanitizer CI pending core fix | Services with properties, functions, events, objref registry, wire broadcasters and receivers, pipes; Python client and `host_sim service` pass on both runtimes |
+| M5 Remaining parity | in progress | Generators (client and server) done; memories, subscriptions, authentication next |
 | M6 CoppeliaSim slice | human gate | Install and licensing needed |
 | M7 Tesseract integration | human gate | Confirm demand first |
 
@@ -38,47 +38,16 @@ M0.6 needs the human to push `dev`, then a green CI run there; the scratch runs 
 
 ## In progress
 
-M4 (server core), started 2026-11-20. Done (M4.1):
-- `node:registerServiceType(text)` (returns the service name), `node:startTcpServer(port)` (0
-  picks a port; returns the listening port; owned nodes only, a host starts the server transports
-  of nodes it lends), `node:registerService(name, type, handlers)` with a handler table
-  `{getProperty(name), setProperty(name, value), callFunction(name, ...)}`. Requests are queued to
-  the state and answered after its pump runs the handler (`ServiceSkel::EndAsyncCall*`, the MEX
-  model); an RR thread never waits for Lua. A Lua error reaches the client as
-  `RobotRaconteur.OperationFailed` with the message. A request queued when the state closes is
-  answered with an error.
-- `svc:fireEvent(name, ...)`, and the objref registry: `svc:addObjRef(name, [index,] type,
-  handlers)` declares a child object served by `GetSubObj` without calling Lua.
-- `svc:close()`; services registered on borrowed nodes are closed when the state closes.
-- `tests/server/test_server.lua`: a Lua client on a second node in the same state, over TCP,
-  exercises properties, functions, structs, errors, events and objrefs on both runtimes.
-- Integer results from SWIG methods are now Lua integers (a typemap; SWIG pushed floats, so a port
-  printed as `22231.0`).
-Done (M4.2): `svc:wireBroadcaster(name)` (`setOutValue`; the latest value is kept until a
-child object's wire server exists, which is when a client first opens that objref),
-`svc:wireReceiver(name)` (`getInValue`, `tryGetInValue`, `setInValueLifespan`), one mode per wire;
-`svc:pipe(name)` (`sendPacket` to every connected endpoint, returns the count; `receivePacket`,
-`tryReceivePacket`, `available` drain packets kept in each endpoint's own RR queue;
-`endpointCount`). RR core finding: a broadcaster's initial value is sent before the connect reply
-and every RR client drops it (`docs/upstream-proposals/wire-initial-value-before-connect-reply.md`);
-the Lua client works around it by peeking once after connecting.
-Done (M4.3): `tests/server/test_python_client.lua` serves the test service from Lua while RR
-core's Python client (the pinned peer, `RRLUA_PYTHON`) checks properties, functions, errors,
-events, objrefs, wire broadcaster and receiver, and pipes, on both runtimes. `host_sim service`:
-a Lua service on a host-owned node and a Lua client on its own node over TCP; the service's state
-is closed with the client connected (the client's next call fails cleanly) and recreated three
-times (the client reconnects and calls), then the client's state is closed and another client's
-node is shut down while connected; the service keeps serving new clients.
-M4 acceptance: every item passes locally on both runtimes. Full CI run 44804134673 (at
-`8fd171e`): secret scan and `verify` green (17 tests per runtime, including the Python client);
-sanitizers show only the RR core findings:
-- ASan: `host_sim connection` and `host_sim streaming` unchanged (1,334,910 and 241,494 bytes;
-  the test server library's part is now suppressed), and `host_sim service` 189,093 bytes with
-  the same signature: all indirect, rooted in client nodes created by the states and shut down at
-  teardown with live connections (`StateContext::create_node`/`teardown`, stub factories, RR
-  core `WallTimer::Start`). No frame from the service code (`LuaServiceObject`,
-  `LuaServiceSkel`, server tasks). Not yet reproduced locally with a clean-close experiment as the
-  streaming leak was.
-- TSan: the same lock-order inversion, now also in `server.lua_client` and `host_sim service`;
-  TSan halts there, so the server threading is checked once the core fix is in.
+M5 (remaining parity), started 2026-11-20. Done (M5.1, generators):
+- Client: `obj:callGenerator(name, ...)` returns a generator with `next([v])` (raises
+  `RobotRaconteur.StopIteration` at the end), `tryNext([v])` (`true, value` or `false`),
+  `nextAll()`, `close()`, `abort()`; all wait with the pump. Tested against TS3 `gen_func1`,
+  `gen_func2`, `gen_func4` (abort, close, server-side stop after 8) as `ServiceTestClient2.py` does.
+- Server: a `callFunction` handler for a generator member returns a Lua generator: a function
+  (next) or a table `{next(self, v), close(self), abort(self)}`. Each Next/Close/Abort is queued
+  and answered after the pump runs it (`GeneratorServerBase::EndAsyncCallNext`); it ends with
+  `error(rr.StopIteration)`. The Lua generator is released once it finishes or RR drops it. Tested
+  from the Lua client and RR's Python client.
+Next: memories (client and server), subscriptions (by URL; discovery if it works on loopback in
+the container), authentication, then the MATLAB coverage port and the TypeScript/Racket review.
 

@@ -13,11 +13,13 @@
 #include "rrlua/ops.hpp"
 #include "rrlua/streaming.hpp"
 #include "rrlua/server.hpp"
+#include "rrlua/generator.hpp"
 %}
 
 namespace rl
 {
 class Client;
+class Generator;
 class Service;
 class ServiceWire;
 class ServicePipe;
@@ -60,6 +62,21 @@ class Service
     %newobject pipe;
     ServicePipe* pipe(const std::string& name);
     void close();
+};
+
+%nodefaultctor Generator;
+%nodefaultdtor Generator;
+class Generator
+{
+  public:
+    ~Generator();
+    rl::Ret next(lua_State* L);
+    rl::Ret next(lua_State* L, rl::Arg value);
+    rl::Ret tryNext(lua_State* L);
+    rl::Ret tryNext(lua_State* L, rl::Arg value);
+    rl::Ret nextAll(lua_State* L);
+    void close(lua_State* L);
+    void abort(lua_State* L);
 };
 
 %nodefaultctor ServiceWire;
@@ -198,6 +215,15 @@ static int rl_client_call_function(lua_State* L)
     rl::Client* c = rl_self_client(L, "callFunction");
     return rl::guard(L, [L, c]() { return c->call_function(L); });
 }
+static int rl_client_call_generator(lua_State* L)
+{
+    rl::Client* c = rl_self_client(L, "callGenerator");
+    return rl::guard(L, [L, c]() {
+        rl::Generator* g = c->call_generator(L);
+        SWIG_NewPointerObj(L, g, SWIGTYPE_p_rl__Generator, 1);
+        return 1;
+    });
+}
 static int rl_client_async_get_property(lua_State* L)
 {
     rl::Client* c = rl_self_client(L, "asyncGetProperty");
@@ -282,6 +308,7 @@ void push_client(lua_State* L, Client* c) { SWIG_NewPointerObj(L, c, SWIGTYPE_p_
     {
       static const luaL_Reg rl_client_methods[] = {
         {"callFunction", rl_client_call_function},
+        {"callGenerator", rl_client_call_generator},
         {"asyncGetProperty", rl_client_async_get_property},
         {"asyncSetProperty", rl_client_async_set_property},
         {"asyncCallFunction", rl_client_async_call_function},
@@ -296,6 +323,10 @@ void push_client(lua_State* L, Client* c) { SWIG_NewPointerObj(L, c, SWIGTYPE_p_
         {nullptr, nullptr}};
       rl_add_methods(L, SWIGTYPE_p_rl__Service, rl_service_methods);
     }
+    /* rr.StopIteration: a Lua generator raises it to end the iteration. */
+    lua_pushliteral(L, "StopIteration");
+    rl::push_stop_iteration(L);
+    lua_rawset(L, -3);
     /* rr.await and the op metatable; the module table is on top of the stack. */
     rl::open_ops(L, -1);
   }

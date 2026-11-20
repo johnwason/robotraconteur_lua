@@ -18,6 +18,7 @@ t.truthy(port > 0, "listening port")
 
 local state = { speed = 1.5, pos = { x = 0, y = 0 } }
 local calls = 0
+gen_events = {}
 local svc = server:registerService("svc", "experimental.lua_server_test.Root", {
   getProperty = function(name)
     calls = calls + 1
@@ -31,6 +32,23 @@ local svc = server:registerService("svc", "experimental.lua_server_test.Root", {
   callFunction = function(name, ...)
     if name == "add" then local a, b = ...; return a + b end
     if name == "fail" then error((...)) end
+    if name == "count" then
+      local n, i = ..., 0
+      return function()
+        i = i + 1
+        if i > n then error(rr.StopIteration) end
+        if i == 99 then error("bad count") end
+        return i
+      end
+    end
+    if name == "running_sum" then
+      local sum = 0
+      return {
+        next = function(self, x) sum = sum + x; return sum end,
+        close = function(self) gen_events[#gen_events + 1] = "close" end,
+        abort = function(self) gen_events[#gen_events + 1] = "abort" end,
+      }
+    end
     if name == "midpoint" then
       local a, b = ...
       return { x = (a.x + b.x) / 2, y = (a.y + b.y) / 2 }
@@ -152,6 +170,22 @@ t.check("pipes in both directions", function()
   t.eq(p:tryReceivePacket(), false)
   e:close()
   wait_for(function() return p:endpointCount() == 0 end, "the endpoint to close")
+end)
+
+t.check("service generators", function()
+  local all = c:callGenerator("count", 3):nextAll()
+  t.eq(#all, 3); t.eq(all[3], 3)
+  local g = c:callGenerator("running_sum")
+  t.eq(g:next(1), 1); t.eq(g:next(2.5), 3.5)
+  g:close()
+  t.eq(gen_events[#gen_events], "close")
+  local g2 = c:callGenerator("running_sum")
+  g2:next(1)
+  g2:abort()
+  t.eq(gen_events[#gen_events], "abort")
+  local g3 = c:callGenerator("count", 200)
+  for _ = 1, 98 do g3:next() end
+  t.raises(function() g3:next() end, "bad count")
 end)
 
 t.check("closing the service", function()
