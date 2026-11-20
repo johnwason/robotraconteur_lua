@@ -12,11 +12,13 @@
 #include "rrlua/client.hpp"
 #include "rrlua/ops.hpp"
 #include "rrlua/streaming.hpp"
+#include "rrlua/server.hpp"
 %}
 
 namespace rl
 {
 class Client;
+class Service;
 class WireConnection;
 class PipeEndpoint;
 %nodefaultctor Node;
@@ -32,6 +34,24 @@ class Node
     void shutdown();
     %newobject connectService;
     Client* connectService(lua_State* L, const std::string& url);
+    std::string registerServiceType(const std::string& def);
+    int startTcpServer(int port);
+    %newobject registerService;
+    Service* registerService(lua_State* L, const std::string& name, const std::string& type, rl::Arg handlers);
+};
+
+%nodefaultctor Service;
+%nodefaultdtor Service;
+class Service
+{
+  public:
+    ~Service();
+    std::string getName();
+    std::string getType();
+    %newobject addObjRef;
+    Service* addObjRef(lua_State* L, const std::string& name, const std::string& type, rl::Arg handlers);
+    Service* addObjRef(lua_State* L, const std::string& name, rl::Arg index, const std::string& type, rl::Arg handlers);
+    void close();
 };
 
 %nodefaultctor Client;
@@ -160,6 +180,13 @@ static int rl_client_async_call_function(lua_State* L)
     rl::Client* c = rl_self_client(L, "asyncCallFunction");
     return rl::guard(L, [L, c]() { return c->async_call_function(L); });
 }
+static int rl_service_fire_event(lua_State* L)
+{
+    rl::Service* sv = nullptr;
+    if (!SWIG_IsOK(SWIG_ConvertPtr(L, 1, (void**)&sv, SWIGTYPE_p_rl__Service, 0)) || !sv)
+        return luaL_error(L, "fireEvent: expected a robotraconteur service as self (use svc:fireEvent)");
+    return rl::guard(L, [L, sv]() { return sv->fire_event(L); });
+}
 static int rl_node_async_connect_service(lua_State* L)
 {
     rl::Node* n = nullptr;
@@ -231,6 +258,10 @@ void push_client(lua_State* L, Client* c) { SWIG_NewPointerObj(L, c, SWIGTYPE_p_
         {nullptr, nullptr}};
       rl_add_methods(L, SWIGTYPE_p_rl__Client, rl_client_methods);
       rl_add_methods(L, SWIGTYPE_p_rl__Node, rl_node_methods);
+      static const luaL_Reg rl_service_methods[] = {
+        {"fireEvent", rl_service_fire_event},
+        {nullptr, nullptr}};
+      rl_add_methods(L, SWIGTYPE_p_rl__Service, rl_service_methods);
     }
     /* rr.await and the op metatable; the module table is on top of the stack. */
     rl::open_ops(L, -1);

@@ -6,6 +6,7 @@
 #pragma once
 
 #include "rrlua/context.hpp"
+#include "rrlua/guard.hpp"
 
 #include <memory>
 #include <string>
@@ -14,6 +15,7 @@ namespace rl
 {
 
 class Client;
+class Service;
 
 class Node
 {
@@ -29,6 +31,11 @@ class Node
 
     // Connect to a service (blocking). Returns a handle owned by the caller.
     Client* connectService(lua_State* L, const std::string& url);
+
+    // Server (M4).
+    std::string registerServiceType(const std::string& def);
+    int startTcpServer(int port);
+    Service* registerService(lua_State* L, const std::string& name, const std::string& type, rl::Arg handlers);
 
     std::shared_ptr<NodeEntry> entry() const { return entry_; }
 

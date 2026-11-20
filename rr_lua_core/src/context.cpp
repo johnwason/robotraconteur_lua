@@ -84,7 +84,22 @@ void StateContext::teardown()
         if (t.joinable())
             t.join();
     test_threads.clear();
-    // 2. Shut down the nodes this state owns. Borrowed nodes keep running.
+    // 2. Close the services this state registered on borrowed nodes; the host's node keeps
+    // running without them. (Requests already queued were answered with errors in step 1.)
+    for (auto& s : services_)
+    {
+        if (s.first->owned || s.first->shutdown)
+            continue;
+        try
+        {
+            s.first->node->CloseService(s.second);
+        }
+        catch (...)
+        {
+        }
+    }
+    services_.clear();
+    // 3. Shut down the nodes this state owns. Borrowed nodes keep running.
     for (auto& e : nodes_)
     {
         if (e->owned && !e->shutdown)
@@ -123,7 +138,8 @@ std::shared_ptr<NodeEntry> StateContext::create_node(const std::string& name, in
     if (thread_count > 0)
         node->SetThreadPoolCount(thread_count);
     // Client transports. Server transports are started explicitly (M4).
-    node->RegisterTransport(RR_MAKE_SHARED<RobotRaconteur::TcpTransport>(node));
+    RR_SHARED_PTR<RobotRaconteur::TcpTransport> tcp = RR_MAKE_SHARED<RobotRaconteur::TcpTransport>(node);
+    node->RegisterTransport(tcp);
     node->RegisterTransport(RR_MAKE_SHARED<RobotRaconteur::LocalTransport>(node));
     RR_SHARED_PTR<RobotRaconteur::IntraTransport> intra = RR_MAKE_SHARED<RobotRaconteur::IntraTransport>(node);
     intra->StartClient();
@@ -131,6 +147,7 @@ std::shared_ptr<NodeEntry> StateContext::create_node(const std::string& name, in
     auto e = std::make_shared<NodeEntry>();
     e->node = node;
     e->owned = true;
+    e->tcp = tcp;
     nodes_.push_back(e);
     return e;
 }
@@ -168,6 +185,11 @@ void StateContext::track(const std::shared_ptr<LuaHandlers>& h)
         if (e == h)
             return;
     handlers_.push_back(h);
+}
+
+void StateContext::track_service(const std::shared_ptr<NodeEntry>& node, const std::string& name)
+{
+    services_.push_back(std::make_pair(node, name));
 }
 
 void StateContext::sweep(lua_State* L)

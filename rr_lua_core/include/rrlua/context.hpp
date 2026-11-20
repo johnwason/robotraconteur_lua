@@ -28,6 +28,9 @@ struct NodeEntry
     RR_SHARED_PTR<RobotRaconteur::RobotRaconteurNode> node;
     bool owned = false;    // created by this state: shut down with it
     bool shutdown = false; // shut down through this binding
+    // The TCP transport this binding registered (owned nodes only; a host starts the server
+    // transports of the nodes it lends).
+    RR_SHARED_PTR<RobotRaconteur::TcpTransport> tcp;
 };
 
 // Lua functions registered on an RR object (event listeners, callbacks), held with luaL_ref in
@@ -84,6 +87,9 @@ class StateContext
     void track(const std::shared_ptr<LuaHandlers>& h);
     // Release the references of closed or destroyed objects (Lua thread).
     void sweep(lua_State* L);
+    // A service this state registered; closed on teardown when its node is borrowed (owned
+    // nodes close theirs when they shut down).
+    void track_service(const std::shared_ptr<NodeEntry>& node, const std::string& name);
 
     // Test support: tasks posted from other threads (see _testPostFromThread).
     long long test_counter = 0;
@@ -100,6 +106,7 @@ class StateContext
     std::vector<std::shared_ptr<NodeEntry> > nodes_;
     std::shared_ptr<NodeEntry> default_;
     std::vector<std::shared_ptr<LuaHandlers> > handlers_;
+    std::vector<std::pair<std::shared_ptr<NodeEntry>, std::string> > services_;
     bool torn_down_ = false;
 
     static int gc(lua_State* L);

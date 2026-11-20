@@ -4,6 +4,7 @@
 #include "rrlua/array.hpp"
 #include "rrlua/async.hpp"
 #include "rrlua/ops.hpp"
+#include "rrlua/server.hpp"
 
 #include <boost/thread/condition_variable.hpp>
 
@@ -436,10 +437,15 @@ RR_SHARED_PTR<ServiceStub> StubFactory::CreateStub(boost::string_ref type, boost
     throw ServiceException("unknown object type " + type.to_string());
 }
 
-RR_SHARED_PTR<ServiceSkel> StubFactory::CreateSkel(boost::string_ref, boost::string_ref,
-                                                   const RR_SHARED_PTR<RRObject>&, const RR_SHARED_PTR<ServerContext>&)
+RR_SHARED_PTR<ServiceSkel> StubFactory::CreateSkel(boost::string_ref, boost::string_ref path,
+                                                   const RR_SHARED_PTR<RRObject>& obj,
+                                                   const RR_SHARED_PTR<ServerContext>& context)
 {
-    throw ServiceException("services are not supported yet by the Lua binding");
+    if (!RR_DYNAMIC_POINTER_CAST<LuaServiceObject>(obj))
+        throw ServiceException("the Lua binding serves only Lua service objects");
+    RR_SHARED_PTR<LuaServiceSkel> s = RR_MAKE_SHARED<LuaServiceSkel>();
+    s->Init(path, obj, context);
+    return s;
 }
 
 RR_SHARED_PTR<ServiceFactory> DynamicStubFactory::CreateServiceFactory(boost::string_ref def)

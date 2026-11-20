@@ -31,3 +31,8 @@
     SWIG_fail;
   }
 }
+
+// Integer results are Lua integers on Lua 5.3+ (SWIG's default pushes a float, so a port
+// number would print as "22231.0").
+%typemap(out) int %{ lua_pushinteger(L, (lua_Integer)$1); SWIG_arg++; %}
+%typemap(out) long long %{ lua_pushinteger(L, (lua_Integer)$1); SWIG_arg++; %}
