@@ -73,6 +73,8 @@ class LuaWireConnection : public virtual RobotRaconteur::WireConnectionBase, pub
     bool try_in_value(RR_INTRUSIVE_PTR<RobotRaconteur::MessageElement>& v);
     bool try_out_value(RR_INTRUSIVE_PTR<RobotRaconteur::MessageElement>& v);
     void set_out_value(const RR_INTRUSIVE_PTR<RobotRaconteur::MessageElement>& v);
+    // The stub this connection belongs to (null once released).
+    RR_SHARED_PTR<DynamicStub> stub();
 
     void notify(lua_State* L) RR_OVERRIDE;
 
@@ -123,6 +125,7 @@ class LuaPipeEndpoint : public RobotRaconteur::PipeEndpointBase, public Notifier
     // The next packet (removed unless peek), or null if none.
     RR_INTRUSIVE_PTR<RobotRaconteur::MessageElement> next(bool peek);
     int32_t index() const { return index_; }
+    RR_SHARED_PTR<DynamicStub> stub();
 
     void notify(lua_State* L) RR_OVERRIDE;
 

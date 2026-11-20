@@ -24,7 +24,7 @@ locally on Lua 5.4.9 and LuaJIT 2.1, 9 tests each.
 | M2.4 Connect, properties, functions, objrefs | done, pending sanitizers | TS1, TS3 and TS5 pass on both runtimes; full CI green except the two RR core sanitizer findings (see In progress) |
 | M3 Client streaming and async | done, sanitizer CI pending core fix | Events, callbacks, wires, pipes, async ops, `rr.await`, nested-wait detection; `host_sim streaming` and the large-array check pass on both runtimes |
 | M4 Server core | done, sanitizer CI pending core fix | Services with properties, functions, events, objref registry, wire broadcasters and receivers, pipes; Python client and `host_sim service` pass on both runtimes |
-| M5 Remaining parity | in progress | Generators and numeric memories (client and server) done; subscriptions, authentication next |
+| M5 Remaining parity | in progress | Generators, numeric memories, subscriptions and discovery done; authentication next |
 | M6 CoppeliaSim slice | human gate | Install and licensing needed |
 | M7 Tesseract integration | human gate | Confirm demand first |
 
@@ -61,6 +61,22 @@ Done (M5.2, memories, numeric element types including complex and bool):
   (1 MB uint8) by write and read back; a Lua service's memories from the Lua and Python clients.
 - Gap: pod and namedarray memories (TS3 `pod_m1/2`, `namedarray_m1/2`) raise "not supported
   yet"; RR's typed pod memory clients need generated types (MEX has its own raw clients).
-Next: subscriptions (by URL; discovery if it works on loopback in the container),
-authentication, then the MATLAB coverage port and the TypeScript/Racket review.
+Done (M5.3, subscriptions and discovery):
+- `node:subscribeService(url or {urls})`, `node:subscribeServiceByType(type or {types})`;
+  a subscription has `getConnectedClients()` (client handles), `getDefaultClient()`,
+  `getDefaultClientWait(timeout)` (pump), `subscribeWire(name[, path])`,
+  `subscribePipe(name[, path])`, `close()`. Wire subscriptions: `getInValue`, `tryGetInValue`,
+  `activeWireConnectionCount`, `setInValueLifespan`, `setOutValueAll`, `close`; pipe
+  subscriptions: `receivePacket`, `tryReceivePacket`, `available`, `activePipeEndpointCount`,
+  `sendPacketAll`, `close`. They use RR's own subscription classes over the stubs' raw wire and
+  pipe clients; values are converted on read with the member type of the delivering connection.
+  `setOutValueAll`/`sendPacketAll` need a root member (the type comes from a connected client).
+- `node:findServiceByType(type[, timeout])` returns `{name, nodeName, nodeID, rootObjectType,
+  urls}` tables. Owned nodes listen for discovery; `startTcpServer` announces (node-, link- and
+  site-local, as RR's node setup does).
+- Tested: URL subscription against TS1 (default client, wire echo, pipe echo); discovery and
+  `subscribeServiceByType` against a Lua service. Discovery needs a multicast interface: under
+  `--network none` (verify.sh, CI) only loopback exists and the check skips itself with a message;
+  it passed on both runtimes with the container's default network (2026-11-20).
+Next: authentication, then the MATLAB coverage port and the TypeScript/Racket review.
 

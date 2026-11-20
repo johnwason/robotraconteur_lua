@@ -877,6 +877,15 @@ int start_tcp_server(const std::shared_ptr<NodeEntry>& node, int port)
     if (!tcp)
         throw InvalidOperationException("start the server transports of a node borrowed from the host in the host");
     tcp->StartServer(port);
+    try
+    {
+        tcp->EnableNodeAnnounce(IPNodeDiscoveryFlags_NODE_LOCAL | IPNodeDiscoveryFlags_LINK_LOCAL |
+                                IPNodeDiscoveryFlags_SITE_LOCAL);
+    }
+    catch (std::exception&)
+    {
+        // No usable interface for announcements: clients connect by URL.
+    }
     return tcp->GetListenPort();
 }
 

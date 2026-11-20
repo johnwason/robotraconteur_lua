@@ -140,6 +140,17 @@ std::shared_ptr<NodeEntry> StateContext::create_node(const std::string& name, in
     // Client transports. Server transports are started explicitly (M4).
     RR_SHARED_PTR<RobotRaconteur::TcpTransport> tcp = RR_MAKE_SHARED<RobotRaconteur::TcpTransport>(node);
     node->RegisterTransport(tcp);
+    // Discovery listening, as RR's client node setup does (node-, link- and site-local).
+    try
+    {
+        tcp->EnableNodeDiscoveryListening(RobotRaconteur::IPNodeDiscoveryFlags_NODE_LOCAL |
+                                          RobotRaconteur::IPNodeDiscoveryFlags_LINK_LOCAL |
+                                          RobotRaconteur::IPNodeDiscoveryFlags_SITE_LOCAL);
+    }
+    catch (std::exception&)
+    {
+        // No usable network interface: discovery is unavailable, connections by URL still work.
+    }
     node->RegisterTransport(RR_MAKE_SHARED<RobotRaconteur::LocalTransport>(node));
     RR_SHARED_PTR<RobotRaconteur::IntraTransport> intra = RR_MAKE_SHARED<RobotRaconteur::IntraTransport>(node);
     intra->StartClient();

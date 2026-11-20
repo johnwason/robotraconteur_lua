@@ -15,11 +15,15 @@
 #include "rrlua/server.hpp"
 #include "rrlua/generator.hpp"
 #include "rrlua/memory.hpp"
+#include "rrlua/subscription.hpp"
 %}
 
 namespace rl
 {
 class Client;
+class Subscription;
+class WireSubscriptionH;
+class PipeSubscriptionH;
 class Generator;
 class Memory;
 class Service;
@@ -40,6 +44,12 @@ class Node
     void shutdown();
     %newobject connectService;
     Client* connectService(lua_State* L, const std::string& url);
+    %newobject subscribeService;
+    Subscription* subscribeService(rl::Arg urls);
+    %newobject subscribeServiceByType;
+    Subscription* subscribeServiceByType(rl::Arg types);
+    rl::Ret findServiceByType(lua_State* L, const std::string& type);
+    rl::Ret findServiceByType(lua_State* L, const std::string& type, double timeout);
     std::string registerServiceType(const std::string& def);
     int startTcpServer(int port);
     %newobject registerService;
@@ -65,6 +75,56 @@ class Service
     ServicePipe* pipe(const std::string& name);
     %newobject memory;
     Memory* memory(lua_State* L, const std::string& name, rl::Arg initial);
+    void close();
+};
+
+%nodefaultctor Subscription;
+%nodefaultdtor Subscription;
+class Subscription
+{
+  public:
+    ~Subscription();
+    rl::Ret getConnectedClients(lua_State* L);
+    %newobject getDefaultClient;
+    Client* getDefaultClient(lua_State* L);
+    %newobject getDefaultClientWait;
+    Client* getDefaultClientWait(lua_State* L, double timeout);
+    %newobject subscribeWire;
+    WireSubscriptionH* subscribeWire(const std::string& name);
+    WireSubscriptionH* subscribeWire(const std::string& name, const std::string& servicepath);
+    %newobject subscribePipe;
+    PipeSubscriptionH* subscribePipe(const std::string& name);
+    PipeSubscriptionH* subscribePipe(const std::string& name, const std::string& servicepath);
+    void close();
+};
+
+%rename(WireSubscription) WireSubscriptionH;
+%nodefaultctor WireSubscriptionH;
+%nodefaultdtor WireSubscriptionH;
+class WireSubscriptionH
+{
+  public:
+    ~WireSubscriptionH();
+    rl::Ret getInValue(lua_State* L);
+    rl::Ret tryGetInValue(lua_State* L);
+    int activeWireConnectionCount();
+    void setInValueLifespan(double seconds);
+    void setOutValueAll(rl::Arg value);
+    void close();
+};
+
+%rename(PipeSubscription) PipeSubscriptionH;
+%nodefaultctor PipeSubscriptionH;
+%nodefaultdtor PipeSubscriptionH;
+class PipeSubscriptionH
+{
+  public:
+    ~PipeSubscriptionH();
+    rl::Ret receivePacket(lua_State* L);
+    rl::Ret tryReceivePacket(lua_State* L);
+    int available();
+    int activePipeEndpointCount();
+    void sendPacketAll(rl::Arg value);
     void close();
 };
 

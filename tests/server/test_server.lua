@@ -206,6 +206,36 @@ t.check("service memories, served without Lua", function()
   t.raises(function() svc:memory("nosuch", rr.array("double", 2)) end, "not found")
 end)
 
+-- Discovery needs a multicast interface; under `--network none` (verify.sh, CI) only loopback
+-- exists, which has none. Checked when an interface other than lo is present.
+local function has_network()
+  local f = io.open("/proc/net/if_inet6", "r")
+  if not f then return false end
+  local text = f:read("*a"); f:close()
+  for line in text:gmatch("[^\n]+") do
+    if not line:match("%slo$") then return true end
+  end
+  return false
+end
+
+t.check("discovery: findServiceByType and subscribeServiceByType", function()
+  if not has_network() then
+    io.write("  skipped: no multicast interface (container started with --network none)\n")
+    return
+  end
+  rr.sleep(3) -- the client finds nodes from announcements and probe replies
+  local found = cnode:findServiceByType("experimental.lua_server_test.Root", 3)
+  io.write("  found ", #found, " service(s) by discovery\n")
+  t.eq(#found, 1)
+  t.eq(found[1].name, "svc"); t.eq(found[1].nodeName, "experimental.lua_server")
+  t.eq(found[1].rootObjectType, "experimental.lua_server_test.Root")
+  t.truthy(#found[1].urls >= 1)
+  local sub = cnode:subscribeServiceByType("experimental.lua_server_test.Root")
+  local dc = sub:getDefaultClientWait(10)
+  t.eq(dc:callFunction("add", 1, 1), 2)
+  sub:close()
+end)
+
 t.check("closing the service", function()
   c:close()
   svc:close(); svc:close()

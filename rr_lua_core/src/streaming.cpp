@@ -201,6 +201,12 @@ bool LuaWireConnection::try_out_value(RR_INTRUSIVE_PTR<MessageElement>& v)
     return true;
 }
 
+RR_SHARED_PTR<DynamicStub> LuaWireConnection::stub()
+{
+    RR_SHARED_PTR<WireClientBase> p = RR_DYNAMIC_POINTER_CAST<WireClientBase>(GetParent());
+    return p ? RR_DYNAMIC_POINTER_CAST<DynamicStub>(p->GetStub()) : RR_SHARED_PTR<DynamicStub>();
+}
+
 void LuaWireConnection::set_out_value(const RR_INTRUSIVE_PTR<MessageElement>& v) { SetOutValueBase(v); }
 
 void LuaWireConnection::fire_WireValueChanged(const RR_INTRUSIVE_PTR<RRValue>&, TimeSpec)
@@ -275,6 +281,12 @@ LuaPipeEndpoint::LuaPipeEndpoint(const RR_SHARED_PTR<PipeBase>& parent, int32_t 
                                  MemberDefinition_Direction direction)
     : PipeEndpointBase(parent, index, 0, unreliable, direction), type(t), index_(index)
 {}
+
+RR_SHARED_PTR<DynamicStub> LuaPipeEndpoint::stub()
+{
+    RR_SHARED_PTR<PipeClientBase> p = RR_DYNAMIC_POINTER_CAST<PipeClientBase>(GetParent());
+    return p ? RR_DYNAMIC_POINTER_CAST<DynamicStub>(p->GetStub()) : RR_SHARED_PTR<DynamicStub>();
+}
 
 void LuaPipeEndpoint::send(const RR_INTRUSIVE_PTR<MessageElement>& v,
                            boost::function<void(uint32_t, const RR_SHARED_PTR<RobotRaconteurException>&)> handler)

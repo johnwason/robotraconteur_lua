@@ -16,6 +16,7 @@ namespace rl
 
 class Client;
 class Service;
+class Subscription;
 
 class Node
 {
@@ -31,6 +32,14 @@ class Node
 
     // Connect to a service (blocking). Returns a handle owned by the caller.
     Client* connectService(lua_State* L, const std::string& url);
+
+    // Subscriptions (M5): url or {urls}; type or {types} (discovery).
+    Subscription* subscribeService(rl::Arg urls);
+    Subscription* subscribeServiceByType(rl::Arg types);
+    // Discovery: the services of a type found within timeout seconds (default 5), as tables
+    // {name, nodeName, nodeID, rootObjectType, urls = {...}}. Waits with the pump.
+    rl::Ret findServiceByType(lua_State* L, const std::string& type);
+    rl::Ret findServiceByType(lua_State* L, const std::string& type, double timeout);
 
     // Server (M4).
     std::string registerServiceType(const std::string& def);
