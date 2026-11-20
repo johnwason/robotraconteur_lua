@@ -38,7 +38,17 @@ M0.6 needs the human to push `dev`, then a green CI run there; the scratch runs 
 
 ## In progress
 
-None.
+M2.4 (connect, properties, functions, objrefs, exceptions). Plan:
+- `rl::DynamicServiceFactory` (RR `DynamicServiceFactory`) installed on every binding node, creating
+  a `ServiceFactory` per pulled definition whose `CreateStub` returns `rl::DynamicStub` (a
+  `ServiceStub` with the object's `ServiceEntryDefinition`). Model: MEX `MexServiceFactory`,
+  `MexServiceStub`.
+- SWIG handle `rl::Client`: `getProperty` and `setProperty` (`rl::Arg`/`rl::Ret`), `callFunction`
+  (`%native`), `getObjRef(name[, index])`, `close()`. Requests use `AsyncProcessRequest`; the blocking
+  forms wait on the Lua thread for the RR thread to complete them (no Lua on RR threads, D6/D9).
+- `node:connectService(url)`; RR exceptions become Lua errors carrying the RR error name.
+- Tests against `.deps/rr/test/robotraconteur_test_server` and the test vector blob; read
+  `TEST_VECTORS_FORMAT.md` and model the reader on `test/python/RobotRaconteurTest/testvectors.py`.
 
 ## Blocked / needs a human
 
