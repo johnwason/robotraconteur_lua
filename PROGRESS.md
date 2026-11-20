@@ -59,6 +59,9 @@ Next, in order:
 4. Full `scripts/remote-ci.sh` run 44707216414 (at `a9f1d18`): secret scan and `verify` green;
    **both sanitizer jobs fail.** The project owner is fixing the errors in RR core in a separate
    session (2026-11-20); rerun the full CI once that core fix is pinned, and recheck the leak below
+   Run 44782056390 (at `7e2fe38`, with the TS3 pod and TS5 tests) shows the same two findings and
+   nothing new: ASan the identical 1,433,777-byte leak in `host_sim connection` only (all servicetest
+   tests clean), TSan the same inversion in ts1, ts3, ts5 and `host_sim connection`.
    for any part that is the binding's own. Findings:
    - **ASan/LSan, `host_sim connection`:** 1,433,777 bytes in 8,364 allocations leaked, all
      indirect (a cycle). The roots include service definitions parsed by `rl::StubFactory`
