@@ -35,6 +35,12 @@
 namespace
 {
 
+#if defined(__SANITIZE_ADDRESS__)
+constexpr bool kAddressSanitizer = true;
+#else
+constexpr bool kAddressSanitizer = false;
+#endif
+
 int failures = 0;
 
 void fail(const std::string& what)
@@ -419,7 +425,8 @@ void scenario_streaming()
     // events and async completions per stepping interval.
     if (max_queue > 32)
         fail("queue grew to " + std::to_string(max_queue));
-    if (rss_warm > 0 && rss_end - rss_warm > 16 * 1024)
+    // ASan keeps freed memory in quarantine (hundreds of MB), so RSS says nothing there.
+    if (!kAddressSanitizer && rss_warm > 0 && rss_end - rss_warm > 16 * 1024)
         fail("RSS grew by " + std::to_string(rss_end - rss_warm) + " KB after warm-up");
     lua_close(L);
 

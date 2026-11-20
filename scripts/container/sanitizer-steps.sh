@@ -70,6 +70,7 @@ for san in "${sanitizers[@]}"; do
 
   echo "== $san: run"
   export ASAN_OPTIONS=detect_leaks=1:abort_on_error=1:strict_string_checks=1
+  export LSAN_OPTIONS=suppressions=/work/tests/sanitizers/lsan.supp:print_suppressions=1
   export UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1
   export TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1
   ctest --test-dir "$bdir" --output-on-failure -L sanitizer

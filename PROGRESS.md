@@ -82,6 +82,19 @@ core fix (M2 item 4 below). Done:
   fails with a clear error instead of recursing until the stack or the service's threads run out.
   Every other wait is bounded by the node's request timeout. Reentrant server handlers are M4.
 M3 acceptance: the event/callback/wire/pipe tests, the `host_sim` long-running loop and the
-large-array check pass on both runtimes; a full sanitizer CI run is next.
+large-array check pass on both runtimes. Full CI run 44797718600 (at `d81abd2`): secret scan and
+`verify` green; sanitizers show only the RR core findings already recorded under M2 item 4, no
+new kind of report:
+- ASan: `host_sim connection` 1,457,447 bytes and the new `host_sim streaming` 364,031 bytes, all
+  indirect. Reproduced locally: closing the streaming state's wire, pipe and client before
+  `lua_close` drops the streaming leak to 122,537 bytes, and all of that is allocated inside the
+  test server library's own RR copy (its node and service objects, never freed after it stops).
+  So the binding's part is the known "node closed with live connections" core leak.
+  `tests/sanitizers/lsan.supp` now suppresses allocations made inside
+  `librobotraconteur_test_server_lib.so` only; with it, streaming reports 241,494 bytes, the core
+  leak. `host_sim streaming` skips its RSS check under ASan (quarantine holds ~360 MB).
+- TSan: the same lock-order inversion, now also in `host_sim streaming`; TSan halts at the first
+  report, so the M3 threading (callbacks, notifications) is only checked under TSan once the core
+  fix is in. Rerun the full CI then.
 
 M2 status:
