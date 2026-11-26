@@ -435,6 +435,9 @@ void WireConnection::close(lua_State* L)
     if (closed_)
         return;
     closed_ = true;
+    // Stop the listeners before waiting: the wait runs queued tasks, which could otherwise call
+    // a listener with this handle already closed.
+    c_->mark_closed();
     auto c = std::make_shared<VoidCompletion>(blocking_queue(L));
     c_->AsyncClose(c->handler(), request_timeout(c_->GetNode()));
     try
@@ -527,6 +530,9 @@ void PipeEndpoint::close(lua_State* L)
     if (closed_)
         return;
     closed_ = true;
+    // Stop the listeners before waiting: the wait runs queued tasks, which could otherwise call
+    // a listener with this handle already closed.
+    e_->mark_closed();
     auto c = std::make_shared<VoidCompletion>(blocking_queue(L));
     e_->AsyncClose(c->handler(), request_timeout(e_->GetNode()));
     try

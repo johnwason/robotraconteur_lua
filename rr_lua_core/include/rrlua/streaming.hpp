@@ -45,11 +45,13 @@ class Notifier
     // Lua thread: the registered listener references, oldest first.
     std::vector<int> listener_refs();
 
+    // Any thread: the object was closed. Listeners stop at once (a notification already queued
+    // runs no listener), and their references are released by the next sweep.
+    void mark_closed();
+
   protected:
     // RR thread: post one notification unless one is already queued.
     void post_notification(const RR_SHARED_PTR<Notifier>& self);
-    // RR thread: the object was closed (its references are released by the next sweep).
-    void mark_closed();
     // Lua thread: a notification has started (later arrivals post a new one).
     void notification_started() { pending_.store(false); }
 

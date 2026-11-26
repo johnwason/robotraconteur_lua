@@ -622,6 +622,27 @@ t.check("newStructure: a struct with every field at its default", function()
   t.eq(s2.mydat:type(), "double")
 end)
 
+t.check("closing a pipe or wire stops its listeners, even with a notification queued", function()
+  local e = r:connectPipe("p1")
+  local closed, after = false, 0
+  e:addPacketReceivedListener(function() if closed then after = after + 1 end; e:available() end)
+  e:sendPacket({ 1 })
+  os.execute("sleep 0.5") -- the echo arrives and its notification is queued; nothing pumps
+  closed = true
+  e:close() -- waits with the pump: the queued notification must not call the listener
+  t.eq(after, 0)
+  local w = r:connectWire("w1")
+  local wafter = 0
+  w:addValueChangedListener(function() if closed then wafter = wafter + 1 end; w:getInValue() end)
+  closed = false
+  w:setOutValue({ 1 })
+  os.execute("sleep 0.5")
+  closed = true
+  w:close()
+  t.eq(wafter, 0)
+  rr.sleep(0.1)
+end)
+
 t.check("close", function()
   r:close(); r:close()
   t.raises(function() r:getProperty("d1") end, "client has been closed")
