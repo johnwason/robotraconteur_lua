@@ -87,6 +87,27 @@ RR_SHARED_PTR<PropertyDefinition> field_def(const RR_SHARED_PTR<MemberDefinition
 
 // ------------------------------------------------------------------------------------------
 
+// Nesting limit for packing and unpacking, matching RR core's message reader (512 levels). It
+// stops a self-referencing Lua table, or a recursive definition, from overflowing the C stack.
+constexpr int kMaxNesting = 512;
+
+struct DepthGuard
+{
+    int& d;
+    explicit DepthGuard(int& depth) : d(depth)
+    {
+        if (++d > kMaxNesting)
+        {
+            --d;
+            throw DataTypeException("value nested more than " + std::to_string(kMaxNesting) +
+                                    " levels deep (a table that contains itself?)");
+        }
+    }
+    ~DepthGuard() { --d; }
+};
+
+// ------------------------------------------------------------------------------------------
+
 class Packer
 {
   public:
@@ -94,6 +115,7 @@ class Packer
 
     RR_INTRUSIVE_PTR<MessageElement> pack(int idx, const RR_SHARED_PTR<TypeDefinition>& type)
     {
+        DepthGuard depth(depth_);
         need(L_, 8);
         idx = abs_index(L_, idx);
 
@@ -193,6 +215,7 @@ class Packer
     lua_State* L_;
     const MarshalContext& ctx_;
     std::vector<std::string> path_;
+    int depth_ = 0;
 
     struct Level
     {
@@ -812,7 +835,10 @@ class Unpacker
     // type may be null: the value is then unpacked from the wire alone (varvalue).
     void unpack(const RR_INTRUSIVE_PTR<MessageElement>& el, const RR_SHARED_PTR<TypeDefinition>& type)
     {
+        DepthGuard depth(depth_);
         need(L_, 8);
+        if (!el)
+            throw DataTypeException("missing message element");
         DataTypes wt = el->ElementType;
         if (wt == DataTypes_void_t)
         {
@@ -929,6 +955,22 @@ class Unpacker
   private:
     lua_State* L_;
     const MarshalContext& ctx_;
+    int depth_ = 0;
+
+    // Dims and element type that push_array accepts, checked here so that received data is
+    // rejected with a C++ exception (push_array raises a Lua error, which must not happen with
+    // C++ objects live), and without signed overflow. Returns the element count.
+    static int64_t checked_numel(const std::vector<int64_t>& dims, DataTypes t)
+    {
+        try
+        {
+            return array_numel_checked(t, dims.data(), static_cast<int>(dims.size()));
+        }
+        catch (const std::invalid_argument& e)
+        {
+            throw DataTypeException(e.what());
+        }
+    }
 
     void unpack_or_null(const RR_INTRUSIVE_PTR<MessageElement>& e, const RR_SHARED_PTR<TypeDefinition>& type)
     {
@@ -953,6 +995,7 @@ class Unpacker
             for (int32_t d : type->ArrayLength)
                 dims.push_back(d);
         }
+        checked_numel(dims, t);
         ArrayHeader* h = push_array(L_, t, dims.data(), static_cast<int>(dims.size()));
         if (n)
             std::memcpy(array_data(h), a->void_ptr(), array_elem_size(t) * static_cast<size_t>(n));
@@ -976,9 +1019,7 @@ class Unpacker
         }
         if (dims.empty())
             dims.push_back(static_cast<int64_t>(a->size()));
-        int64_t n = 1;
-        for (int64_t x : dims)
-            n *= x;
+        int64_t n = checked_numel(dims, a->GetTypeID());
         if (n != static_cast<int64_t>(a->size()))
             throw DataTypeException("multidimarray dims do not match its data");
         ArrayHeader* h = push_array(L_, a->GetTypeID(), dims.data(), static_cast<int>(dims.size()));
@@ -1176,6 +1217,7 @@ class Unpacker
             else
             {
                 int64_t c = static_cast<int64_t>(count);
+                array_numel_checked(et, &c, 1);
                 ArrayHeader* h = push_array(L_, et, &c, 1);
                 std::memcpy(array_data(h), base + es * off, es * count);
                 off += count;

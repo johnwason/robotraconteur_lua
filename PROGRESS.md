@@ -38,24 +38,22 @@ M0.6 needs the human to push `dev`, then a green CI run there; the scratch runs 
 
 ## In progress
 
-Examples (2026-11-20, at the project owner's request): Lua ports of RR core's Reynard client,
-standard robot clients (jog_freespace, position_command, trajectory) and standard camera
-clients (capture_frame, capture_frame_compressed, image, image_preview) in `examples/`, with a
-README of the differences (camera frames are saved as PPM/PGM or PNG/JPEG instead of shown with
-OpenCV; the endless loops take an optional run time). `tests/examples/test_examples.lua` runs
-each one as a separate `lua` process against a Reynard mock (`tests/examples/reynard_mock.py`)
-and the loopback robot and camera services of the pinned Racket client checkout, and checks what
-the services saw (Reynard calls, robot joint positions after commands and trajectories, image
-pixels and PNG bytes); it passes on both runtimes. Small API additions the examples needed:
-`rr.connectService(url[, options])` (default node, as in CLAUDE.md's target API),
-`c:getEnum(name)` (an enum's values; the binding has no general constants API yet),
-`arr:toBytes()` (uint8/int8 arrays as a Lua string) and `rr.time()` (monotonic seconds).
-Then, at the project owner's request: `c:newStructure(type)` (a struct, pod or namedarray with
-every field at its default, as Python's `NewStructure`: 0, false, "", zero-filled or empty
-`rr.array`s, `{}` for lists and maps, default pods and namedarrays (lists with `dims` for
-multidim), nil for nested structs and varvalue; a short name is relative to the object's service)
-and `c:getConstants([service])` (as Python's `RRN.GetConstants`: service constants including
-hex, arrays and struct constants, a table per object or struct with constants, every enum as
-`{name = value}`). Tested on TS3's constants and `testpod1`/`teststruct3` defaults (which
-marshal), and TS1's `teststruct1`; the robot and camera examples now use them.
+Hardening (2026-11-26), from a review of the binding against the fix classes in robotraconteur
+PR 494 (now the pinned core):
+- Remote-driven work is bounded: once 1,024 tasks are queued, a request to a Lua service and a
+  generator Next are refused with a "busy" `ServiceException`, and an incoming event is dropped
+  (`DispatchQueue::kMaxRemoteTasks`, `full()`, `rr._queueRefused()` for tests). The script's own
+  async completions and callback requests (bounded by their waiting RR threads) are not capped,
+  so nothing the script waits for is lost. Tested with 1,500 requests and 2,000 events while the
+  state does not step: exactly 1,024 answered or delivered, the rest refused or dropped, and the
+  service works afterwards. The same cap RR core now applies to the MATLAB binding's queues.
+- Nesting limits: packing and unpacking stop at 512 levels (RR core's message reader limit) with
+  a `DataTypeError`, so a table that contains itself no longer overflows the C stack; building
+  defaults (`newStructure`) stops at 64. RR core 1.3.0 now rejects recursive pods in definitions
+  pulled at connect (also when the client registered the type itself), so a remote service can
+  no longer reach the defaults path with one; reproduced before the pin move as a segfault.
+- Received array shapes: dims and element counts from the wire, from service definitions and
+  from memory reads are checked in C++ (`array_numel_checked`) before `push_array`, so a bad
+  shape is a `DataTypeError` instead of signed overflow or a Lua error raised under C++ frames;
+  `unpack` also rejects a missing element.
 

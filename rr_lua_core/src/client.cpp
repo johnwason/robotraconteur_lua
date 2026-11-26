@@ -342,6 +342,11 @@ void DynamicStub::DispatchEvent(const RR_INTRUSIVE_PTR<MessageEntry>& m)
     }
     if (!q || !h)
         return; // no Lua state wraps this stub, so nobody listens
+    if (q->full())
+    {
+        q->note_refused(); // the host is not stepping: drop the event rather than grow without bound
+        return;
+    }
     unsigned long long seq = ++h->event_seq;
     RR_SHARED_PTR<DynamicStub> self = RR_DYNAMIC_POINTER_CAST<DynamicStub>(shared_from_this());
     q->post(std::unique_ptr<Task>(new EventTask(self, m, seq)));

@@ -280,6 +280,75 @@ t.check("member directions, service index, generator end, closing with a client 
   t.raises(function() ec:getProperty("id") end)
 end)
 
+-- Hardening (2026-11-26): limits on what a peer can make the binding do.
+t.check("a request flood while the state is not stepping is refused, not queued without bound", function()
+  local refused0 = rr._queueRefused()
+  local ops = {}
+  for i = 1, 1500 do ops[i] = c:asyncCallFunction(nil, "add", i, 1) end
+  os.execute("sleep 2") -- block without stepping: the service's requests pile up
+  t.truthy(rr._queueSize() <= 1024 + 1500, "queue size " .. rr._queueSize())
+  local ok, busy = 0, 0
+  for i = 1, 1500 do
+    local good, v = pcall(rr.await, ops[i])
+    if good then t.eq(v, i + 1); ok = ok + 1 elseif tostring(v):find("busy") then busy = busy + 1 end
+  end
+  io.write(string.format("  %d answered, %d refused as busy\n", ok, busy))
+  t.truthy(busy > 0 and ok + busy == 1500, "every request answered or refused")
+  t.truthy(rr._queueRefused() > refused0)
+  t.eq(c:callFunction("add", 1, 2), 3, "the service works afterwards")
+end)
+
+t.check("an event flood while the state is not stepping is dropped beyond the queue limit", function()
+  local n = 0
+  local id = c:addEventListener("moved", function() n = n + 1 end)
+  for _ = 1, 2000 do svc:fireEvent("moved", { x = 0, y = 0 }, 0) end
+  os.execute("sleep 2")
+  for _ = 1, 50 do rr.sleep(0.02) end
+  io.write("  ", n, " of 2000 events delivered\n")
+  t.truthy(n > 0 and n <= 1024, "events delivered: " .. n)
+  c:removeEventListener(id)
+end)
+
+t.check("nesting limits: a table that contains itself, and a recursive pod definition", function()
+  local node = { name = "a" }
+  node.children = { node } -- contains itself
+  t.raises(function() rr._roundtrip({ [[
+service experimental.nest
+stdver 0.10
+struct N
+    field string name
+    field N{list} children
+end
+object O
+    property double d
+end
+]] }, "experimental.nest.N", node) end, "nested more than 512")
+  local recdef = [[
+service experimental.recpod_local
+stdver 0.10
+pod P
+    field double x
+    field P[1] inner
+end
+object O
+    property double d
+end
+]]
+  local n2 = rr.createNode { name = "experimental.recpod_local" }
+  n2:registerServiceType(recdef)
+  local p2 = n2:startTcpServer(0)
+  n2:registerService("r", "experimental.recpod_local.O", { getProperty = function() return 1 end })
+  -- RR core rejects the recursive pod in pulled definitions, so the client cannot connect.
+  t.raises(function() rr.createNode():connectService("rr+tcp://localhost:" .. p2 .. "?service=r") end)
+  -- The same when the client's own node has the recursive type registered. (newStructure also
+  -- stops at 64 levels, as defence in depth, but RR core never lets a client reach it with a
+  -- recursive pod.)
+  local n3 = rr.createNode { name = "experimental.recpod_client" }
+  n3:registerServiceType(recdef)
+  t.raises(function() n3:connectService("rr+tcp://localhost:" .. p2 .. "?service=r") end)
+  n3:shutdown(); n2:shutdown()
+end)
+
 t.check("closing the service", function()
   c:close()
   svc:close(); svc:close()

@@ -233,4 +233,12 @@ t.check("multidim arrays of pods and namedarrays: column-major lists with dims",
   t.eq(m.dims[2], 3); t.eq(m[6].x, 6)
 end)
 
+t.check("received arrays: dims and counts are checked before allocating", function()
+  -- A multidim with an absurd shape cannot be built from Lua (rr.multidim checks), so check
+  -- the shared limits through rr.array and newStructure's paths here; the wire paths use the
+  -- same array_numel_checked.
+  t.raises(function() rr.array("double", 2147483648) end)
+  t.raises(function() rr.multidim("double", { 65536, 65536 }) end, "too many elements")
+end)
+
 t.finish()

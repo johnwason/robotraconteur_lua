@@ -12,6 +12,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <stdexcept>
+#include <string>
 #include <limits>
 
 using RobotRaconteur::DataTypes;
@@ -637,6 +639,25 @@ ArrayHeader* test_array(lua_State* L, int idx)
     bool same = lua_rawequal(L, -1, -2) != 0;
     lua_pop(L, 2);
     return same ? static_cast<ArrayHeader*>(p) : nullptr;
+}
+
+std::int64_t array_numel_checked(DataTypes type, const std::int64_t* dims, int ndims)
+{
+    if (array_elem_size(type) == 0)
+        throw std::invalid_argument("rr.array: unsupported element type " + std::to_string(static_cast<int>(type)));
+    if (ndims < 1 || ndims > kMaxArrayDims)
+        throw std::invalid_argument("rr.array: " + std::to_string(ndims) + " dimensions (1 to " +
+                                    std::to_string(kMaxArrayDims) + " allowed)");
+    std::int64_t numel = 1;
+    for (int i = 0; i < ndims; ++i)
+    {
+        if (dims[i] < 0 || dims[i] > 2147483647)
+            throw std::invalid_argument("rr.array: bad dimension " + std::to_string(dims[i]));
+        if (dims[i] != 0 && numel > 2147483647 / dims[i])
+            throw std::invalid_argument("rr.array: too many elements");
+        numel *= dims[i];
+    }
+    return numel;
 }
 
 ArrayHeader* push_array(lua_State* L, DataTypes type, const std::int64_t* dims, int ndims)

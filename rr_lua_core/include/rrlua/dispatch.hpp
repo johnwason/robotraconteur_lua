@@ -35,6 +35,18 @@ class Task
 class DispatchQueue
 {
   public:
+    // Tasks that a remote peer can cause without limit (requests to a Lua service, generator
+    // Next requests, incoming events) are refused once this many tasks are queued, so a flood
+    // cannot grow memory without bound while the host is not stepping. Completions of the
+    // script's own operations and callback requests (bounded by the RR threads waiting on them)
+    // are always queued.
+    static constexpr std::size_t kMaxRemoteTasks = 1024;
+    // Thread-safe. True when remote-driven tasks should be refused.
+    bool full() const { return size() >= kMaxRemoteTasks; }
+    // Thread-safe. Count a refused or dropped remote-driven task.
+    void note_refused();
+    std::size_t refused_total() const;
+
     // Thread-safe. Returns false (and destroys the task) if the queue is closed.
     bool post(std::unique_ptr<Task> task);
 
@@ -67,6 +79,7 @@ class DispatchQueue
     std::deque<std::unique_ptr<Task> > tasks_;
     bool closed_ = false;
     std::size_t posted_total_ = 0;
+    std::size_t refused_total_ = 0;
 };
 
 } // namespace rl

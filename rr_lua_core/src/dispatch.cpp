@@ -61,6 +61,18 @@ std::size_t DispatchQueue::posted_total() const
     return posted_total_;
 }
 
+void DispatchQueue::note_refused()
+{
+    boost::mutex::scoped_lock lock(m_);
+    ++refused_total_;
+}
+
+std::size_t DispatchQueue::refused_total() const
+{
+    boost::mutex::scoped_lock lock(m_);
+    return refused_total_;
+}
+
 std::uint64_t DispatchQueue::generation() const
 {
     boost::mutex::scoped_lock lock(m_);

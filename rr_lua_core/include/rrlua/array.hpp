@@ -54,6 +54,12 @@ inline const void* array_data(const ArrayHeader* a)
 // The array at idx, or nullptr.
 ArrayHeader* test_array(lua_State* L, int idx);
 
+// The element count of an array with these dims, checked against what push_array accepts
+// (supported type, 1..kMaxArrayDims dims, each and the product at most 2^31-1). Throws
+// std::invalid_argument instead of raising a Lua error, so C++ code can check dims from the wire
+// or a service definition before calling push_array.
+std::int64_t array_numel_checked(RobotRaconteur::DataTypes type, const std::int64_t* dims, int ndims);
+
 // Push a new zero-filled array. Raises a Lua error on bad arguments or allocation failure;
 // call with no non-trivial C++ object live in the calling frames.
 ArrayHeader* push_array(lua_State* L, RobotRaconteur::DataTypes type, const std::int64_t* dims, int ndims);

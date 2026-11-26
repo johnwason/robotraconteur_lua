@@ -25,6 +25,7 @@ Client* connectService(lua_State* L, const std::string& url, rl::Arg options);
 void _testPostFromThread(lua_State* L, int n);
 double _testCounter(lua_State* L);
 int _queueSize(lua_State* L);
+int _queueRefused(lua_State* L);
 
 } // namespace rl
 

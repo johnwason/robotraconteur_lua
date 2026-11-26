@@ -316,6 +316,13 @@ class LuaGeneratorServer : public GeneratorServerBase, public boost::enable_shar
                   RR_MAKE_SHARED<OperationAbortedException>("the Lua service's state has closed"), m, ep);
             return;
         }
+        if (q->full())
+        {
+            q->note_refused();
+            reply(RR_INTRUSIVE_PTR<MessageElement>(),
+                  RR_MAKE_SHARED<ServiceException>("the Lua service is busy: its request queue is full"), m, ep);
+            return;
+        }
         q->post(std::unique_ptr<Task>(new GeneratorTask(shared_from_this(), m, ep)));
     }
 

@@ -22,6 +22,25 @@ void need(lua_State* L)
         throw std::runtime_error("Lua stack overflow");
 }
 
+// Nesting limit for default values: a pod or namedarray that contains itself (possible in a
+// locally registered definition; RR core rejects it in pulled ones) must not overflow the stack.
+constexpr int kMaxDefaultDepth = 64;
+thread_local int default_depth = 0;
+
+struct DefaultDepth
+{
+    DefaultDepth()
+    {
+        if (++default_depth > kMaxDefaultDepth)
+        {
+            --default_depth;
+            throw ServiceDefinitionException("type nested more than " + std::to_string(kMaxDefaultDepth) +
+                                             " levels deep (a recursive pod or namedarray?)");
+        }
+    }
+    ~DefaultDepth() { --default_depth; }
+};
+
 bool is_float(DataTypes t) { return t == DataTypes_double_t || t == DataTypes_single_t; }
 
 bool fixed_length(const RR_SHARED_PTR<TypeDefinition>& t)
@@ -63,6 +82,7 @@ void push_constant_numeric(lua_State* L, const ConstantDefinition& c)
     }
     RR_INTRUSIVE_PTR<RRArray<T> > a = c.ValueToArray<T>();
     int64_t n = static_cast<int64_t>(a->size());
+    array_numel_checked(t, &n, 1);
     ArrayHeader* h = push_array(L, t, &n, 1);
     if (n)
         std::memcpy(array_data(h), a->data(), sizeof(T) * a->size());
@@ -124,6 +144,7 @@ void add_constants(lua_State* L, const std::vector<RR_SHARED_PTR<ConstantDefinit
 
 void push_default(lua_State* L, const RR_SHARED_PTR<TypeDefinition>& t, const MarshalContext& ctx)
 {
+    DefaultDepth depth;
     need(L);
     if (t->ContainerType != DataTypes_ContainerTypes_none)
     {
@@ -159,10 +180,9 @@ void push_default(lua_State* L, const RR_SHARED_PTR<TypeDefinition>& t, const Ma
             else
             {
                 std::vector<int32_t> dims = t->ArrayLength.empty() ? std::vector<int32_t>(2, 0) : t->ArrayLength;
-                size_t n = 1;
-                for (int32_t d : dims)
-                    n *= static_cast<size_t>(d);
-                push_entry_list(L, def, ctx, n, &dims);
+                std::vector<int64_t> d64(dims.begin(), dims.end());
+                int64_t n = array_numel_checked(DataTypes_double_t, d64.data(), static_cast<int>(d64.size()));
+                push_entry_list(L, def, ctx, static_cast<size_t>(n), &dims);
             }
             return;
         }
@@ -192,6 +212,7 @@ void push_default(lua_State* L, const RR_SHARED_PTR<TypeDefinition>& t, const Ma
     if (t->ArrayType == DataTypes_ArrayTypes_array)
     {
         int64_t n = fixed_length(t) ? t->ArrayLength[0] : 0;
+        array_numel_checked(dt, &n, 1);
         push_array(L, dt, &n, 1);
         return;
     }
@@ -201,6 +222,7 @@ void push_default(lua_State* L, const RR_SHARED_PTR<TypeDefinition>& t, const Ma
     else
         for (int32_t d : t->ArrayLength)
             dims.push_back(d);
+    array_numel_checked(dt, dims.data(), static_cast<int>(dims.size()));
     push_array(L, dt, dims.data(), static_cast<int>(dims.size()));
 }
 

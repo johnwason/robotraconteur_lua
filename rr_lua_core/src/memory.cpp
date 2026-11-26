@@ -318,6 +318,7 @@ rl::Ret Memory::read(lua_State* L, rl::Arg pos)
     uint64_t len = m_->length();
     uint64_t count = p < len ? len - p : 0;
     int64_t n = static_cast<int64_t>(count);
+    array_numel_checked(m_->type(), &n, 1);
     ArrayHeader* a = push_array(L, m_->type(), &n, 1);
     if (count)
         m_->read(p, array_data(a), count);
@@ -332,6 +333,7 @@ rl::Ret Memory::read(lua_State* L, rl::Arg pos, rl::Arg count)
         if (lua_type(L, count.idx) != LUA_TNUMBER || !(lua_tonumber(L, count.idx) >= 0))
             throw InvalidArgumentException("read count must be a non-negative integer");
         int64_t n = static_cast<int64_t>(lua_tonumber(L, count.idx));
+        array_numel_checked(m_->type(), &n, 1);
         ArrayHeader* a = push_array(L, m_->type(), &n, 1);
         if (n)
             m_->read(p, array_data(a), static_cast<uint64_t>(n));
@@ -353,6 +355,7 @@ rl::Ret Memory::read(lua_State* L, rl::Arg pos, rl::Arg count)
         c.push_back(static_cast<uint64_t>(x));
         cd.push_back(static_cast<int64_t>(x));
     }
+    array_numel_checked(m_->type(), cd.data(), static_cast<int>(cd.size()));
     ArrayHeader* a = push_array(L, m_->type(), cd.data(), static_cast<int>(cd.size()));
     if (product(c))
         m_->read_md(p, array_data(a), c);

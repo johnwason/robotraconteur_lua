@@ -125,6 +125,8 @@ double _testCounter(lua_State* L)
 
 int _queueSize(lua_State* L) { return static_cast<int>(StateContext::require(L)->queue()->size()); }
 
+int _queueRefused(lua_State* L) { return static_cast<int>(StateContext::require(L)->queue()->refused_total()); }
+
 } // namespace rl
 
 namespace

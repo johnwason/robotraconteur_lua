@@ -483,6 +483,12 @@ RR_INTRUSIVE_PTR<MessageEntry> LuaServiceSkel::queue_request(Kind kind, const RR
     std::shared_ptr<DispatchQueue> q = obj->queue.lock();
     if (!q)
         throw OperationAbortedException("the Lua service's state has closed");
+    if (q->full())
+    {
+        q->note_refused();
+        throw ServiceException("the Lua service is busy: " + std::to_string(DispatchQueue::kMaxRemoteTasks) +
+                               " requests are waiting for its state to step");
+    }
     RR_SHARED_PTR<LuaServiceSkel> self = RR_DYNAMIC_POINTER_CAST<LuaServiceSkel>(shared_from_this());
     std::unique_ptr<ServerTask> t(new ServerTask(kind, self, m, ServerEndpoint::GetCurrentEndpoint()));
     if (!q->post(std::move(t)))
