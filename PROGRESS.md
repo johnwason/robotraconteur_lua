@@ -6,9 +6,9 @@ machine, knows where things stand. Confirm what it says against `git log` and `s
 ## Status
 
 **Last verified state (2026-11-27):** `verify.sh` passes locally on Lua 5.4.9 and LuaJIT 2.1, 18
-tests each, against RR core at robotraconteur PR 502's head `61548d2` (a trial pin). Scratch CI
-run 45946064898 at that pin: secret scan, `verify` and TSan green; ASan fails only on RR core
-shutdown leaks (see "Next").
+tests each, against RR core at robotraconteur PR 503's head `22c20c1` (shutdown leak fixes, on
+master `caf757b`, which includes the merged PR 502; a trial pin). Scratch CI run 46080688952 at
+that pin is **fully green**: secret scan, `verify`, TSan and ASan.
 
 | Task | Status | Notes |
 |---|---|---|
@@ -34,14 +34,13 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
 
 ## Next
 
-1. Trial pin on robotraconteur PR 502's updated head (`61548d2`). Full CI run 45946064898:
-   secret scan, `verify` and **TSan green** (16 of 16; the only suppression is the discovery
-   lock-order report, see "Decisions"). Local `bootstrap.sh` + `verify.sh` pass (18 of 18 per
-   runtime). ASan fails only on the RR core shutdown leaks (`host_sim connection` 1,334,490
-   bytes, `streaming` 241,424, `service` 83,061, ts3's test server 136,747, `server.lua_client`
-   898). Move the pin to master once PR 502 merges.
-2. The remaining sanitizer reports are RR core's shutdown leaks (ASan): rerun the full CI when
-   the core changes.
+1. Trial pin on robotraconteur PR 503's head (`22c20c1`). Full CI run 46080688952 is green in
+   every job, the first fully green full run since the RR core shutdown leaks appeared: the ASan
+   leaks (`host_sim connection`, `streaming`, `service`, ts3's test server, `server.lua_client`)
+   are gone and TSan stays clean (one documented suppression). Move the pin to master once PR 503
+   merges.
+2. Drop "sanitizer CI reports RR core findings" from the milestone table once the pin is on
+   master.
 3. One `luajit.host_sim.streaming` run under heavy host load (another project's build) lost the
    in-process test server ("Transport Closed", then connect timeouts) and hung until ctest's
    300 s timeout; it passed 6 of 6 alone and in the next full `verify.sh`. Watch for it in CI.
@@ -401,6 +400,10 @@ None.
 
 Record the date, the evidence, and what changed.
 
+- 2026-11-27: Pin moved to robotraconteur PR 503's head `22c20c1` (shutdown leak fixes). PR 502
+  was squash-merged to master as `caf757b`; PR 503 is 16 commits on it. Local verify 18 of 18 per
+  runtime; full CI run 46080688952 green in all jobs, ASan included, so the RR core shutdown
+  leaks are fixed by PR 503.
 - 2026-11-27: Service attributes implemented, at the project owner's direction (they matter
   more than the other gaps). The M5.6 review had listed them as not applicable. Service side:
   `registerService(..., {attributes = {...}})` and `svc:setAttributes{...}`; client side:
