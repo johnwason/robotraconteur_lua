@@ -3,6 +3,9 @@
 #
 # RR core is rebuilt with each sanitizer, because TSan is unreliable unless RR core is
 # instrumented too. Lua itself and the Boost shared libraries are not instrumented.
+# RR core's C++ test server and test server library are rebuilt with the same flags. Each
+# links its own static RR core; an uninstrumented copy hides its atomics (shared_ptr reference
+# counts) from TSan, which can then report races that are not real.
 # Lua scripts run in an embedding test executable, not the stock interpreter, so the
 # sanitizer runtime is linked into the executable rather than preloaded.
 set -euo pipefail
@@ -34,7 +37,7 @@ for san in "${sanitizers[@]}"; do
   flags=$(flags_for "$san")
   rrb=$DEPS/build/robotraconteur-$san
   rri=$DEPS/rr-$san
-  stamp="$RR_COMMIT $flags"
+  stamp="$RR_COMMIT $flags testserver"
   if [ ! -f "$DEPS/stamps/rr-$san" ] || [ "$(cat "$DEPS/stamps/rr-$san")" != "$stamp" ]; then
     echo "== $san: build RR core"
     rm -rf "$rrb" "$rri"
@@ -43,10 +46,17 @@ for san in "${sanitizers[@]}"; do
       -DCMAKE_C_FLAGS="$flags" -DCMAKE_CXX_FLAGS="$flags" \
       -DCMAKE_EXE_LINKER_FLAGS="$flags" -DCMAKE_SHARED_LINKER_FLAGS="$flags" \
       -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_SHARED_LIBS=OFF \
-      -DBUILD_GEN=ON -DBUILD_TESTING=OFF -DBUILD_DOCUMENTATION=OFF \
+      -DBUILD_GEN=ON -DBUILD_TESTING=ON -DBUILD_DOCUMENTATION=OFF \
       -DCMAKE_INSTALL_PREFIX="$rri"
-    cmake --build "$rrb" -j "$JOBS" --target RobotRaconteurCore RobotRaconteurGen
+    cmake --build "$rrb" -j "$JOBS" --target RobotRaconteurCore RobotRaconteurGen \
+      robotraconteur_test_server robotraconteur_test_server_lib
     cmake --install "$rrb"
+    mkdir -p "$rri/test"
+    for f in robotraconteur_test_server librobotraconteur_test_server_lib.so; do
+      src=$(find "$rrb" -name "$f" -type f -print -quit)
+      [ -n "$src" ] || { echo "$f not built" >&2; exit 1; }
+      cp "$src" "$rri/test/"
+    done
     echo "$stamp" > "$DEPS/stamps/rr-$san"
   fi
 
@@ -61,9 +71,9 @@ for san in "${sanitizers[@]}"; do
     -DRRLUA_LUA_LIBRARY="$DEPS/lua54/lib/liblua.a" \
     -DRRLUA_LUA_INTERPRETER="$DEPS/lua54/bin/lua" \
     -DRRLUA_COMPAT53_DIR="$DEPS/src/lua-compat-5.3" \
-    -DRRLUA_TEST_SERVER="$DEPS/rr/test/robotraconteur_test_server" \
+    -DRRLUA_TEST_SERVER="$rri/test/robotraconteur_test_server" \
     -DRRLUA_TEST_VECTORS="$DEPS/src/robotraconteur/test/data/test_vectors.bin" \
-    -DRRLUA_TEST_SERVER_LIB="$DEPS/rr/test/librobotraconteur_test_server_lib.so" \
+    -DRRLUA_TEST_SERVER_LIB="$rri/test/librobotraconteur_test_server_lib.so" \
     -DRRLUA_PYTHON="$DEPS/venv/bin/python" \
     -DRRLUA_SANITIZER_BUILD=ON \
     -DCMAKE_PREFIX_PATH="$rri"
