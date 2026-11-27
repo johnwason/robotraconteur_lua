@@ -34,12 +34,13 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
 
 ## Next
 
-1. TSan (run 45930163105, at `99d3486`) fails only on RR core: the test server's `skels_lock`
-   lock-order inversion (ts1) and the discovery inversion (`server.lua_client`); ts3 and ts5
-   pass. `host_sim service`'s `GetConnected()` race is intermittent (passed in this run).
-2. The remaining sanitizer reports are RR core's (shutdown leaks, `AsyncProcessRequest` leaving a
-   request registered when the send throws, the unlocked `GetConnected()`, the discovery
-   lock-order inversion): rerun the full CI when the core changes.
+1. Trial pin on robotraconteur PR 502 (`4886a7b`), full CI run 45939751378 pending. PR 502
+   fixes the `AsyncProcessRequest` double invoke, the unlocked `GetConnected()`, the test
+   server's exit after a failed setup and the test service's `o6_op` deadlock. Expected: TSan
+   green (discovery is now suppressed, see "Decisions"), ASan still on the RR core shutdown
+   leaks. Move the pin to master once PR 502 merges.
+2. The remaining sanitizer reports are RR core's shutdown leaks (ASan): rerun the full CI when
+   the core changes.
 3. One `luajit.host_sim.streaming` run under heavy host load (another project's build) lost the
    in-process test server ("Transport Closed", then connect timeouts) and hung until ctest's
    300 s timeout; it passed 6 of 6 alone and in the next full `verify.sh`. Watch for it in CI.
@@ -85,8 +86,8 @@ own static RR core). Run 45924055978, RR core `b746db8`:
   was hidden while the server's output was discarded.
 - The C++ test server's output includes gtest "Failure" lines from ts1's deliberate wrong-value
   checks; only sanitizer reports fail the test.
-- The discovery lock-order inversion (`server.lua_client`) and the ASan shutdown leaks are
-  unchanged.
+- The discovery lock-order inversion (`server.lua_client`) is not a reachable deadlock and is
+  now suppressed (see "Decisions", 2026-11-26). The ASan shutdown leaks are unchanged.
 
 Hardening (2026-11-26), from a review of the binding against the fix classes in robotraconteur
 PR 494 (now the pinned core):
@@ -398,6 +399,17 @@ None.
 ## Decisions and plan changes
 
 Record the date, the evidence, and what changed.
+
+- 2026-11-26: Added `tests/sanitizers/tsan.supp` with one entry, for the RR core discovery
+  lock-order inversion reported in `server.lua_client` since 1.3.0. RR core's review classed it
+  as not a bug, and the code at the pin agrees: the two locks are `Discovery_findservicebytype`'s
+  `work_lock` and the `work_lock` of the `Discovery_updatediscoverednodes` object that
+  `AsyncUpdateDetectedNodes` creates for each call (Discovery.cpp:1476). The caller takes the
+  second lock once, at the top of `UpdateDiscoveredNodes`, while holding the first. The callbacks
+  that take them in the other order are bound inside that critical section, and the caller never
+  takes the second lock again, so the cycle cannot close. The RR core review also confirmed that
+  the earlier `TcpTransportConnection`, `sync_async_handler` and `MessageEntry` reports were
+  artifacts of the uninstrumented test-server library.
 
 - 2026-11-26: Trial pin of RR core to robotraconteur PR 502's head,
   `4886a7b5a88e4523244efbd1c9fc37655fe03ba7` (branch `client-request-fixes`, on master `7638d31`),
