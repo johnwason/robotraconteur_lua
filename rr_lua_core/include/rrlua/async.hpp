@@ -26,7 +26,8 @@ namespace rl
 void pump_until(lua_State* L, const std::function<bool()>& done,
                 boost::chrono::steady_clock::time_point deadline = boost::chrono::steady_clock::time_point::max());
 
-// The result of one RR async operation. complete() may run on any thread, once.
+// The result of one RR async operation. complete() may run on any thread; the first call wins
+// and later ones are dropped (RR core can invoke a handler twice; see OpRef in ops.hpp).
 template <typename T>
 class Completion : public std::enable_shared_from_this<Completion<T> >
 {
@@ -35,6 +36,8 @@ class Completion : public std::enable_shared_from_this<Completion<T> >
 
     void complete(const T& v, const RR_SHARED_PTR<RobotRaconteur::RobotRaconteurException>& e)
     {
+        if (claimed_.exchange(true, std::memory_order_acq_rel))
+            return;
         value_ = v;
         err_ = e;
         done_.store(true, std::memory_order_release);
@@ -64,6 +67,7 @@ class Completion : public std::enable_shared_from_this<Completion<T> >
 
   private:
     std::weak_ptr<DispatchQueue> q_;
+    std::atomic<bool> claimed_{false};
     std::atomic<bool> done_{false};
     T value_{};
     RR_SHARED_PTR<RobotRaconteur::RobotRaconteurException> err_;

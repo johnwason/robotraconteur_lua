@@ -18,13 +18,33 @@ function M.mvector(name, ty)
   return rr.multidim(ty, d, data)
 end
 
-local server
+-- The server's output goes to a temporary log, shown when the server fails to start and checked
+-- for sanitizer reports when it stops (sanitizer builds instrument the server too).
+local server, server_log
+local function read_log()
+  local f = server_log and io.open(server_log, "r")
+  if not f then return "" end
+  local text = f:read("a")
+  f:close()
+  return text
+end
+
 function M.start_server()
-  server = assert(io.popen(server_path .. " --robotraconteur-tcp-port=" .. M.port .. " >/dev/null 2>&1", "w"))
+  server_log = os.tmpname()
+  server = assert(io.popen(server_path .. " --robotraconteur-tcp-port=" .. M.port .. " >" .. server_log .. " 2>&1", "w"))
 end
 
 function M.stop_server()
-  if server then server:close(); server = nil end
+  if not server then return end
+  server:close()
+  server = nil
+  local text = read_log()
+  os.remove(server_log)
+  server_log = nil
+  if text:find("Sanitizer", 1, true) then
+    io.stderr:write("test server output:\n", text, "\n")
+    error("the test server reported a sanitizer error")
+  end
 end
 
 -- Connect, retrying while the server starts (up to about 15 s).
@@ -39,7 +59,9 @@ function M.connect(node, service)
     last = c
     os.execute("sleep 0.1")
   end
-  error("could not connect to " .. url .. ": " .. tostring(last))
+  local log = read_log()
+  if #log > 8000 then log = log:sub(1, 8000) .. "\n..." end
+  error("could not connect to " .. url .. ": " .. tostring(last) .. "\ntest server output:\n" .. log)
 end
 
 -- Element-wise equality of two rr.arrays (type, dims and values).

@@ -5,9 +5,10 @@ machine, knows where things stand. Confirm what it says against `git log` and `s
 
 ## Status
 
-**Last verified state (2026-11-26):** `verify.sh` passes locally on Lua 5.4.9 and LuaJIT 2.1, 18
-tests each, against RR core 1.3.0 (`fe165c6`). Full scratch CI run 45908992877: secret scan and
-`verify` green; the sanitizer jobs report only findings inside RR core (see "In progress").
+**Last verified state (2026-11-27):** `verify.sh` passes locally on Lua 5.4.9 and LuaJIT 2.1, 18
+tests each, against RR core master `b746db8`. Scratch CI run 45924055978 (instrumented test
+server): secret scan and `verify` green; the sanitizer jobs report RR core findings (see "In
+progress").
 
 | Task | Status | Notes |
 |---|---|---|
@@ -33,13 +34,41 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
 
 ## Next
 
-1. Check that `host_sim service` really runs under TSan (0.14 s in run 45908992877; see "In
-   progress").
-2. The remaining sanitizer reports are RR core's (shutdown leaks, the test server library's TCP
-   race, the discovery lock-order inversion): rerun the full CI when the core changes.
-3. M6 and M7 are human gates. Remaining gaps are listed under the M5 notes in "In progress".
+1. Read the next full CI run: whether ts3 and ts5 still fail to start the TSan test server (its
+   output is now captured), and what TSan reports remain with the one-shot completions.
+2. The remaining sanitizer reports are RR core's (shutdown leaks, `AsyncProcessRequest` leaving a
+   request registered when the send throws, the unlocked `GetConnected()`, the discovery
+   lock-order inversion): rerun the full CI when the core changes.
+3. One `luajit.host_sim.streaming` run under heavy host load (another project's build) lost the
+   in-process test server ("Transport Closed", then connect timeouts) and hung until ctest's
+   300 s timeout; it passed 6 of 6 alone and in the next full `verify.sh`. Watch for it in CI.
+4. M6 and M7 are human gates. Remaining gaps are listed under the M5 notes in "In progress".
 
 ## In progress
+
+Sanitizer findings with an instrumented test server (2026-11-27). The sanitizer builds now
+build RR core's test server and test server library with the sanitizer flags (each links its
+own static RR core). Run 45924055978, RR core `b746db8`:
+- The earlier TSan races in `TcpTransportConnection::~TcpTransportConnection()`,
+  `sync_async_handler<unsigned int>` and `MessageEntry::~MessageEntry()` were false positives:
+  all were inside the uninstrumented library, whose `shared_ptr` reference counts TSan cannot
+  see. With it instrumented, `host_sim connection` and `streaming` pass under TSan.
+- Real, RR core: `ClientContext::AsyncProcessRequest` registers the request (handler and
+  timeout timer) before `AsyncSendMessage`, which throws when the connection is gone; the catch
+  rethrows without erasing it, so the handler still runs later (timeout, connection loss, or
+  `AsyncClose1`'s sweep). In `AsyncClose` this invokes the close handler twice. TSan caught the
+  second invocation in ts1 writing the binding's close result after `Client::close` had read it.
+  Fixed in the binding: `rl::OpRef` and `rl::Completion` act on the first invocation only
+  (before, a late completion of a request whose start threw would `luaL_unref` a registry slot
+  Lua may have reused).
+- Real, RR core: `ClientContext::GetConnected()` reads `m_Connected` without `m_Connected_lock`
+  (TSan, `host_sim service`, against `AsyncClose1`'s locked write, Client.cpp:1428 and 2350).
+  This also settles the earlier 0.14 s `host_sim service` pass: it now runs, 0.63 s.
+- ts3 and ts5 could not connect to the TSan test server after ts1 aborted ("Connection
+  refused"); they pass under ASan with an instrumented server. The test helper now keeps the
+  server's output, shows it when connecting fails, and fails on sanitizer reports in it.
+- The discovery lock-order inversion (`server.lua_client`) and the ASan shutdown leaks are
+  unchanged.
 
 Hardening (2026-11-26), from a review of the binding against the fix classes in robotraconteur
 PR 494 (now the pinned core):

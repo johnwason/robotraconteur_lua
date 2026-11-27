@@ -784,21 +784,19 @@ int start_request(lua_State* L, const RR_SHARED_PTR<DynamicStub>& s, const RR_IN
                   std::function<void(lua_State*, const RR_INTRUSIVE_PTR<MessageEntry>&)> conv)
 {
     std::shared_ptr<DispatchQueue> q = state_queue(L);
-    std::weak_ptr<DispatchQueue> wq = q;
-    int ref = push_new_op(L, 2);
+    auto op = std::make_shared<OpRef>(q, push_new_op(L, 2));
     try
     {
         s->AsyncProcessRequest(
             req,
-            [wq, ref, conv](const RR_INTRUSIVE_PTR<MessageEntry>& ret,
-                            const RR_SHARED_PTR<RobotRaconteurException>& err) {
-                post_op_result(wq.lock(), ref, [conv, ret](lua_State* L2) { conv(L2, ret); }, err);
+            [op, conv](const RR_INTRUSIVE_PTR<MessageEntry>& ret, const RR_SHARED_PTR<RobotRaconteurException>& err) {
+                op->complete([conv, ret](lua_State* L2) { conv(L2, ret); }, err);
             },
             request_timeout(s->RRGetNode()));
     }
     catch (...)
     {
-        release_op(L, ref);
+        op->abandon(L);
         throw;
     }
     return 1;
@@ -878,25 +876,24 @@ int async_connect_service(lua_State* L, const std::shared_ptr<NodeEntry>& node)
         throw InvalidOperationException("node has been shut down");
     ConnectOptions opts = connect_options(L, lua_gettop(L) >= 4 ? 4 : 0);
     lua_settop(L, 3);
-    std::weak_ptr<DispatchQueue> wq = state_queue(L);
-    int ref = push_new_op(L, 2);
+    auto op = std::make_shared<OpRef>(state_queue(L), push_new_op(L, 2));
     try
     {
         node->node->AsyncConnectService(
             url, opts.username, opts.credentials, NULL, "",
-            [wq, ref, node](const RR_SHARED_PTR<RRObject>& o, const RR_SHARED_PTR<RobotRaconteurException>& err) {
-                post_op_result(wq.lock(), ref,
-                               [o, node](lua_State* L2) {
-                                   RR_SHARED_PTR<DynamicStub> s = as_dynamic(o, "the service root");
-                                   push_client(L2, new Client(L2, s, node, true));
-                               },
-                               err);
+            [op, node](const RR_SHARED_PTR<RRObject>& o, const RR_SHARED_PTR<RobotRaconteurException>& err) {
+                op->complete(
+                    [o, node](lua_State* L2) {
+                        RR_SHARED_PTR<DynamicStub> s = as_dynamic(o, "the service root");
+                        push_client(L2, new Client(L2, s, node, true));
+                    },
+                    err);
             },
             request_timeout(node->node));
     }
     catch (...)
     {
-        release_op(L, ref);
+        op->abandon(L);
         throw;
     }
     return 1;
