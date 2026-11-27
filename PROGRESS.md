@@ -34,16 +34,12 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
 
 ## Next
 
-1. Trial pin on robotraconteur PR 502 (`4886a7b`). Full CI runs 45939751378 (pin only) and
-   45939943077 (pin plus the discovery suppression): `verify` green. TSan: ts1 now passes (the
-   double close handler and the `o6` deadlock are fixed). Two RR core races remain, both outside
-   PR 502 and both on node shutdown from the binding's `node:shutdown()`:
-   - `RobotRaconteurNode::is_shutdown`, a plain `bool` written in `Shutdown()` under
-     `thread_pool_lock` but read in `CheckConnection`, `SendMessage` and `AsyncSendMessage` under
-     `endpoint_lock` only (ts5, intermittent);
-   - `Shutdown()` clears `transports` (RobotRaconteurNode.cpp:479) outside `transports_lock`,
-     while `DeleteEndpoint` reads it from a pool thread (`server.lua_client`).
-   ASan: only the RR core shutdown leaks. Move the pin to master once PR 502 merges.
+1. Trial pin on robotraconteur PR 502's updated head (`61548d2`). Full CI run 45946064898:
+   secret scan, `verify` and **TSan green** (16 of 16; the only suppression is the discovery
+   lock-order report, see "Decisions"). Local `bootstrap.sh` + `verify.sh` pass (18 of 18 per
+   runtime). ASan fails only on the RR core shutdown leaks (`host_sim connection` 1,334,490
+   bytes, `streaming` 241,424, `service` 83,061, ts3's test server 136,747, `server.lua_client`
+   898). Move the pin to master once PR 502 merges.
 2. The remaining sanitizer reports are RR core's shutdown leaks (ASan): rerun the full CI when
    the core changes.
 3. One `luajit.host_sim.streaming` run under heavy host load (another project's build) lost the
