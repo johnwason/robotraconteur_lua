@@ -2,6 +2,7 @@
 #include "rrlua/node.hpp"
 
 #include "rrlua/async.hpp"
+#include "rrlua/marshal.hpp"
 #include "rrlua/server.hpp"
 #include "rrlua/subscription.hpp"
 
@@ -60,7 +61,7 @@ rl::Ret Node::findServiceByType(lua_State* L, const std::string& type, double ti
         for (size_t i = 0; i < r->size(); ++i)
         {
             const RobotRaconteur::ServiceInfo2& si = (*r)[i];
-            lua_createtable(L, 0, 5);
+            lua_createtable(L, 0, 6);
             lua_pushstring(L, si.Name.c_str());
             lua_setfield(L, -2, "name");
             lua_pushstring(L, si.NodeName.c_str());
@@ -76,6 +77,8 @@ rl::Ret Node::findServiceByType(lua_State* L, const std::string& type, double ti
                 lua_rawseti(L, -2, static_cast<int>(k + 1));
             }
             lua_setfield(L, -2, "urls");
+            push_attributes(L, si.Attributes);
+            lua_setfield(L, -2, "attributes");
             lua_rawseti(L, t, static_cast<int>(i + 1));
         }
     return {1};

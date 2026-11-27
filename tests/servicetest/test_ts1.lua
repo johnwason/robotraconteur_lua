@@ -19,6 +19,14 @@ t.check("connected; type and root", function()
   t.eq(r:isRoot(), true)
 end)
 
+t.check("service attributes (getServiceAttributes)", function()
+  -- RobotRaconteurTestServiceSupport::RegisterServices sets test (string) and test2 (int32 42).
+  local a = r:getServiceAttributes()
+  t.eq(a.test, "This is a test attribute")
+  t.truthy(rr.isarray(a.test2))
+  t.eq(a.test2:type(), "int32"); t.eq(#a.test2, 1); t.eq(a.test2[1], 42)
+end)
+
 t.check("double properties", function()
   r:setProperty("d1", 3.456); t.eq(r:getProperty("d1"), 12.345)
   r:setProperty("d2", V("ts1.d2.to_service", "double")); same(r:getProperty("d2"), V("ts1.d2.to_client", "double"), "d2")

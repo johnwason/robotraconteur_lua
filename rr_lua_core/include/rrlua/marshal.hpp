@@ -10,6 +10,7 @@
 
 #include <RobotRaconteur.h>
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -50,6 +51,15 @@ void push_default_entry(lua_State* L, const RR_SHARED_PTR<RobotRaconteur::Servic
 // name, a table of constants per object or struct that has any, and every enum as
 // {name = value}. Struct constants are tables of the constants they refer to.
 void push_constants(lua_State* L, const RR_SHARED_PTR<RobotRaconteur::ServiceDefinition>& def);
+
+// Service attributes (ServerContext::SetAttributes, ServiceInfo2::Attributes): a Lua table
+// {name = value} where each value follows the varvalue rules (a string, an rr.array, or
+// rr.varvalue("int32", 42) for a number) and must be a string or a numeric array, as RR core
+// asks for concise attributes with no user defined types. Keys must be strings.
+std::map<std::string, RR_INTRUSIVE_PTR<RobotRaconteur::RRValue> > pack_attributes(lua_State* L, int idx);
+// Push attributes as a table: strings as strings, numbers as rr.array (as for any received
+// varvalue). Values of other RR types (lists, maps, structs) are left out.
+void push_attributes(lua_State* L, const std::map<std::string, RR_INTRUSIVE_PTR<RobotRaconteur::RRValue> >& attrs);
 
 // rr.null: the sentinel for null entries in lists and maps.
 void push_null(lua_State* L);

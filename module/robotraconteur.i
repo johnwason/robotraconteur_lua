@@ -78,6 +78,7 @@ class Service
     ServicePipe* pipe(const std::string& name);
     %newobject memory;
     Memory* memory(lua_State* L, const std::string& name, rl::Arg initial);
+    void setAttributes(lua_State* L, rl::Arg attributes);
     void close();
 };
 
@@ -202,6 +203,7 @@ class Client
     rl::Ret newStructure(lua_State* L, const std::string& type_name);
     rl::Ret getConstants(lua_State* L);
     rl::Ret getConstants(lua_State* L, const std::string& service_name);
+    rl::Ret getServiceAttributes(lua_State* L);
     void close(lua_State* L);
     long long addEventListener(lua_State* L, const std::string& name, rl::Arg fn);
     bool removeEventListener(lua_State* L, long long id);

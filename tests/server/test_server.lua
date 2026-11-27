@@ -230,10 +230,45 @@ t.check("discovery: findServiceByType and subscribeServiceByType", function()
   t.eq(found[1].name, "svc"); t.eq(found[1].nodeName, "experimental.lua_server")
   t.eq(found[1].rootObjectType, "experimental.lua_server_test.Root")
   t.truthy(#found[1].urls >= 1)
+  t.eq(type(found[1].attributes), "table")
   local sub = cnode:subscribeServiceByType("experimental.lua_server_test.Root")
   local dc = sub:getDefaultClientWait(10)
   t.eq(dc:callFunction("add", 1, 1), 2)
   sub:close()
+end)
+
+t.check("service attributes: registerService option, setAttributes, client and errors", function()
+  local url = "rr+tcp://localhost:" .. port .. "?service=attr"
+  local a = server:registerService("attr", "experimental.lua_server_test.Child",
+    { getProperty = function() return 1 end },
+    { attributes = { description = "a Lua service", version = rr.varvalue("int32", 3),
+                     gains = rr.array("double", { 0.5, 1.5 }) } })
+  local ac = cnode:connectService(url)
+  local got = ac:getServiceAttributes()
+  t.eq(got.description, "a Lua service")
+  t.truthy(rr.isarray(got.version)); t.eq(got.version:type(), "int32"); t.eq(got.version[1], 3)
+  t.eq(got.gains:type(), "double"); t.eq(#got.gains, 2); t.eq(got.gains[2], 1.5)
+  ac:close()
+  -- setAttributes replaces them; a client reads them when it connects.
+  a:setAttributes { description = "changed" }
+  ac = cnode:connectService(url)
+  got = ac:getServiceAttributes()
+  t.eq(got.description, "changed"); t.eq(got.version, nil)
+  ac:close()
+  -- No attributes: an empty table.
+  t.eq(next(c:getServiceAttributes()), nil)
+  -- Values follow the varvalue rules and must be strings or numeric arrays.
+  t.raises(function() a:setAttributes { n = 3 } end, "rr.varvalue")
+  t.raises(function() a:setAttributes { s = { x = 1 } } end)
+  t.raises(function() a:setAttributes { [1] = "x" } end, "names must be strings")
+  t.raises(function() a:setAttributes { p = rr.varvalue("string{list}", { "a" }) } end, "numeric array")
+  t.raises(function() a:setAttributes("x") end, "must be a table")
+  t.raises(function()
+    server:registerService("bad", "experimental.lua_server_test.Child", {}, { attributes = { n = 3 } })
+  end, "service attribute 'n'")
+  t.raises(function() cnode:connectService("rr+tcp://localhost:" .. port .. "?service=bad") end)
+  a:close()
+  t.raises(function() a:setAttributes {} end, "closed")
 end)
 
 t.check("a Lua service with a password file", function()

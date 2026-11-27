@@ -6,9 +6,9 @@ machine, knows where things stand. Confirm what it says against `git log` and `s
 ## Status
 
 **Last verified state (2026-11-27):** `verify.sh` passes locally on Lua 5.4.9 and LuaJIT 2.1, 18
-tests each, against RR core master `b746db8`. Scratch CI run 45924055978 (instrumented test
-server): secret scan and `verify` green; the sanitizer jobs report RR core findings (see "In
-progress").
+tests each, against RR core at robotraconteur PR 502's head `61548d2` (a trial pin). Scratch CI
+run 45946064898 at that pin: secret scan, `verify` and TSan green; ASan fails only on RR core
+shutdown leaks (see "Next").
 
 | Task | Status | Notes |
 |---|---|---|
@@ -401,6 +401,15 @@ None.
 
 Record the date, the evidence, and what changed.
 
+- 2026-11-27: Service attributes implemented, at the project owner's direction (they matter
+  more than the other gaps). The M5.6 review had listed them as not applicable. Service side:
+  `registerService(..., {attributes = {...}})` and `svc:setAttributes{...}`; client side:
+  `c:getServiceAttributes()` and an `attributes` field in `findServiceByType` results. Values
+  follow the varvalue rules (strings and `rr.array` detected, numbers through `rr.varvalue`) and
+  must be strings or numeric arrays, as RR core documents; received values of other types are
+  left out. Tested against TS1's attributes, a Lua service (with error cases) and the Python
+  client (`RRN.GetServiceAttributes`). A service calling a client's callbacks is also not a
+  priority (owner).
 - 2026-11-27: The project owner says memories and locks are rarely used and no real service
   needs them. Pod and namedarray memories and object/monitor locks stay unimplemented and are
   not priorities; the numeric memories already done are kept. The same applies to exception

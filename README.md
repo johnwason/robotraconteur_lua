@@ -18,22 +18,23 @@ Every milestone up to the host-specific ones is implemented, and passes its test
 runtimes:
 
 - **Clients:** connections, properties, functions, objrefs, events, callbacks, wires, pipes,
-  generators, memories, async calls with `rr.await`, subscriptions, discovery and
-  authentication.
+  generators, memories, async calls with `rr.await`, subscriptions, discovery, service
+  attributes and authentication.
 - **Services:** properties, functions, events, objrefs, wire broadcasters and receivers, pipes,
-  generators, memories and password authentication.
+  generators, memories, service attributes and password authentication.
 
 The work is tracked in [`PROGRESS.md`](PROGRESS.md). Known gaps and limits:
 
-- **Not implemented yet:** pod and namedarray memories, object locks, service attributes, a
-  service calling a client's callbacks, and error subnames and parameters.
+- **Not implemented:** pod and namedarray memories, object locks, a service calling a client's
+  callbacks, and error subnames and parameters. None of these is used by real services.
 - **Transports:** only TCP is tested.
 - **Building:** only through the project's container scripts on Linux x86_64. There are no
-  prebuilt packages.
-- **Sanitizer CI fails.** Memory and thread checks report findings that trace to RR core
-  itself (not this binding): leaks when nodes shut down with live connections or pending
-  timers, and a lock-order inversion. They are recorded in `PROGRESS.md` and
-  [`docs/upstream-proposals/`](docs/upstream-proposals/), and are being fixed in RR core.
+  prebuilt packages. RR core is pinned to an unmerged pull request (robotraconteur PR 502)
+  until it is merged.
+- **Memory sanitizer CI fails** on leaks inside RR core (not this binding) when nodes shut
+  down with live connections or pending timers. The thread sanitizer job passes, with one
+  documented suppression for an RR core lock-order report that cannot deadlock. The findings
+  are recorded in `PROGRESS.md` and [`docs/upstream-proposals/`](docs/upstream-proposals/).
 
 ## A short example
 

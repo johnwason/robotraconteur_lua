@@ -648,6 +648,14 @@ rl::Ret Client::newStructure(lua_State* L, const std::string& type_name)
     return {1};
 }
 
+rl::Ret Client::getServiceAttributes(lua_State* L)
+{
+    RR_SHARED_PTR<DynamicStub> s = stub();
+    std::map<std::string, RR_INTRUSIVE_PTR<RRValue> > a = node_->node->GetServiceAttributes(s);
+    push_attributes(L, a);
+    return {1};
+}
+
 rl::Ret Client::getConstants(lua_State* L)
 {
     RR_SHARED_PTR<DynamicStub> s = stub();

@@ -22,6 +22,11 @@ def main():
     port = int(sys.argv[1])
     c = RRN.ConnectService("rr+tcp://localhost:%d?service=svc" % port)
 
+    # service attributes, set by the Lua service with svc:setAttributes
+    a = RRN.GetServiceAttributes(c)
+    assert a["description"].datatype == "string" and a["description"].data == "lua service", a
+    assert a["version"].datatype == "int32[]" and list(a["version"].data) == [3], a
+
     # properties
     assert c.speed == 1.5
     c.speed = 2.25

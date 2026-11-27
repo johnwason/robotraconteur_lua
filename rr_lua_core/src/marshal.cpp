@@ -1269,6 +1269,91 @@ void unpack_element(lua_State* L, const RR_INTRUSIVE_PTR<MessageElement>& elemen
     }
 }
 
+namespace
+{
+RR_SHARED_PTR<TypeDefinition> attribute_type()
+{
+    RR_SHARED_PTR<TypeDefinition> t = RR_MAKE_SHARED<TypeDefinition>();
+    t->Name = "value";
+    t->Type = DataTypes_varvalue_t;
+    return t;
+}
+} // namespace
+
+std::map<std::string, RR_INTRUSIVE_PTR<RRValue> > pack_attributes(lua_State* L, int idx)
+{
+    if (idx < 0 && idx > LUA_REGISTRYINDEX)
+        idx = lua_gettop(L) + idx + 1;
+    if (lua_type(L, idx) != LUA_TTABLE)
+        throw DataTypeException("service attributes must be a table {name = value}");
+    if (!lua_checkstack(L, 4))
+        throw DataTypeException("Lua stack overflow");
+    MarshalContext ctx;
+    RR_SHARED_PTR<TypeDefinition> type = attribute_type();
+    std::map<std::string, RR_INTRUSIVE_PTR<RRValue> > out;
+    int top = lua_gettop(L);
+    try
+    {
+        lua_pushnil(L);
+        while (lua_next(L, idx) != 0)
+        {
+            if (lua_type(L, -2) != LUA_TSTRING)
+                throw DataTypeException("service attribute names must be strings");
+            std::string name = lua_tostring(L, -2);
+            RR_INTRUSIVE_PTR<MessageElement> el;
+            try
+            {
+                el = pack_element(L, lua_gettop(L), type, ctx);
+            }
+            catch (std::exception& e)
+            {
+                throw DataTypeException("service attribute '" + name + "': " + e.what());
+            }
+            RR_INTRUSIVE_PTR<RRBaseArray> a = boost::dynamic_pointer_cast<RRBaseArray>(el->GetData());
+            if (!a)
+                throw DataTypeException("service attribute '" + name +
+                                        "' must be a string or a numeric array (RR attributes may not use "
+                                        "structures, lists or maps)");
+            out[name] = a;
+            lua_pop(L, 1);
+        }
+    }
+    catch (...)
+    {
+        lua_settop(L, top);
+        throw;
+    }
+    return out;
+}
+
+void push_attributes(lua_State* L, const std::map<std::string, RR_INTRUSIVE_PTR<RRValue> >& attrs)
+{
+    if (!lua_checkstack(L, 4))
+        throw DataTypeException("Lua stack overflow");
+    MarshalContext ctx;
+    RR_SHARED_PTR<TypeDefinition> type = attribute_type();
+    lua_createtable(L, 0, static_cast<int>(attrs.size()));
+    int t = lua_gettop(L);
+    try
+    {
+        for (std::map<std::string, RR_INTRUSIVE_PTR<RRValue> >::const_iterator it = attrs.begin(); it != attrs.end();
+             ++it)
+        {
+            RR_INTRUSIVE_PTR<RRBaseArray> a = boost::dynamic_pointer_cast<RRBaseArray>(it->second);
+            if (!a)
+                continue;
+            lua_pushlstring(L, it->first.data(), it->first.size());
+            unpack_element(L, CreateMessageElement("value", a), type, ctx);
+            lua_rawset(L, t);
+        }
+    }
+    catch (...)
+    {
+        lua_settop(L, t - 1);
+        throw;
+    }
+}
+
 void push_null(lua_State* L)
 {
     lua_pushlightuserdata(L, const_cast<char*>(&kNullKey));

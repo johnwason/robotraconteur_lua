@@ -63,6 +63,7 @@ local function child(id)
     callFunction = function(name, who) if name == "hello" then return "hello " .. who .. " from " .. id end end,
   }
 end
+svc:setAttributes { description = "lua service", version = rr.varvalue("int32", 3) }
 svc:addObjRef("child", "Child", child(0))
 svc:addObjRef("kids", 7, "Child", child(7))
 local bcast = svc:wireBroadcaster("state")

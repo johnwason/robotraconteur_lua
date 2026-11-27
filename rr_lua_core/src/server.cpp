@@ -857,6 +857,16 @@ Memory* Service::memory(lua_State* L, const std::string& name, rl::Arg initial)
     return new Memory(m);
 }
 
+void Service::setAttributes(lua_State* L, rl::Arg attributes)
+{
+    if (!root_)
+        throw InvalidOperationException("attributes belong to the registered service, not an objref");
+    if (closed_ || node_->shutdown)
+        throw InvalidOperationException("the service has been closed");
+    std::map<std::string, RR_INTRUSIVE_PTR<RRValue> > a = pack_attributes(L, attributes.idx);
+    node_->node->GetService(name_)->SetAttributes(a);
+}
+
 void Service::close()
 {
     if (closed_)
@@ -910,7 +920,7 @@ RR_SHARED_PTR<ServiceSecurityPolicy> security_policy(lua_State* L, const rl::Arg
     if (options.L == nullptr || lua_isnoneornil(L, options.idx))
         return RR_SHARED_PTR<ServiceSecurityPolicy>();
     if (lua_type(L, options.idx) != LUA_TTABLE)
-        throw InvalidArgumentException("service options must be a table {users=, policies=}");
+        throw InvalidArgumentException("service options must be a table {users=, policies=, attributes=}");
     lua_getfield(L, options.idx, "users");
     if (lua_isnil(L, -1))
     {
@@ -954,12 +964,36 @@ Service* register_service(lua_State* L, const std::shared_ptr<NodeEntry>& node, 
     if (node->shutdown)
         throw InvalidOperationException("node has been shut down");
     RR_SHARED_PTR<ServiceSecurityPolicy> policy = security_policy(L, options);
+    // Attributes are packed before anything is registered, so a bad value leaves no service.
+    std::map<std::string, RR_INTRUSIVE_PTR<RRValue> > attributes;
+    bool has_attributes = false;
+    if (options.L != nullptr && lua_type(L, options.idx) == LUA_TTABLE)
+    {
+        lua_getfield(L, options.idx, "attributes");
+        if (!lua_isnil(L, -1))
+        {
+            try
+            {
+                attributes = pack_attributes(L, -1);
+            }
+            catch (...)
+            {
+                lua_pop(L, 1);
+                throw;
+            }
+            has_attributes = true;
+        }
+        lua_pop(L, 1);
+    }
     RR_SHARED_PTR<LuaServiceObject> obj = new_object(L, node, type, handlers);
     boost::tuple<boost::string_ref, boost::string_ref> parts = SplitQualifiedName(type);
+    RR_SHARED_PTR<ServerContext> context;
     if (policy)
-        node->node->RegisterService(name, parts.get<0>().to_string(), obj, policy);
+        context = node->node->RegisterService(name, parts.get<0>().to_string(), obj, policy);
     else
-        node->node->RegisterService(name, parts.get<0>().to_string(), obj);
+        context = node->node->RegisterService(name, parts.get<0>().to_string(), obj);
+    if (has_attributes)
+        context->SetAttributes(attributes);
     StateContext::require(L)->track_service(node, name);
     return new Service(node, name, obj, true);
 }

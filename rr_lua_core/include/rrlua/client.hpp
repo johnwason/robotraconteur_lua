@@ -149,6 +149,9 @@ class Client
     // RRN.GetConstants).
     rl::Ret getConstants(lua_State* L);
     rl::Ret getConstants(lua_State* L, const std::string& service_name);
+    // The attributes of the connected service (as RRN.GetServiceAttributes): a table of
+    // strings and rr.arrays.
+    rl::Ret getServiceAttributes(lua_State* L);
     // Disconnect (service root only). Idempotent.
     void close(lua_State* L);
 

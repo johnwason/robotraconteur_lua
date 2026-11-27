@@ -200,6 +200,9 @@ class Service
     ServicePipe* pipe(const std::string& name);
     // A memory served natively from a copy of `initial` (an rr.array; its dims for multidim).
     Memory* memory(lua_State* L, const std::string& name, rl::Arg initial);
+    // Replace the service's attributes (root only), sent to clients in discovery and at
+    // connect: {name = string | rr.array | rr.varvalue(type, number)}.
+    void setAttributes(lua_State* L, rl::Arg attributes);
     // Close the service (root only). Idempotent.
     void close();
 
