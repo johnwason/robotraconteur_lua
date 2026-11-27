@@ -34,11 +34,16 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
 
 ## Next
 
-1. Trial pin on robotraconteur PR 502 (`4886a7b`), full CI run 45939751378 pending. PR 502
-   fixes the `AsyncProcessRequest` double invoke, the unlocked `GetConnected()`, the test
-   server's exit after a failed setup and the test service's `o6_op` deadlock. Expected: TSan
-   green (discovery is now suppressed, see "Decisions"), ASan still on the RR core shutdown
-   leaks. Move the pin to master once PR 502 merges.
+1. Trial pin on robotraconteur PR 502 (`4886a7b`). Full CI runs 45939751378 (pin only) and
+   45939943077 (pin plus the discovery suppression): `verify` green. TSan: ts1 now passes (the
+   double close handler and the `o6` deadlock are fixed). Two RR core races remain, both outside
+   PR 502 and both on node shutdown from the binding's `node:shutdown()`:
+   - `RobotRaconteurNode::is_shutdown`, a plain `bool` written in `Shutdown()` under
+     `thread_pool_lock` but read in `CheckConnection`, `SendMessage` and `AsyncSendMessage` under
+     `endpoint_lock` only (ts5, intermittent);
+   - `Shutdown()` clears `transports` (RobotRaconteurNode.cpp:479) outside `transports_lock`,
+     while `DeleteEndpoint` reads it from a pool thread (`server.lua_client`).
+   ASan: only the RR core shutdown leaks. Move the pin to master once PR 502 merges.
 2. The remaining sanitizer reports are RR core's shutdown leaks (ASan): rerun the full CI when
    the core changes.
 3. One `luajit.host_sim.streaming` run under heavy host load (another project's build) lost the
