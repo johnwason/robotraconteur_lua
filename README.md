@@ -111,11 +111,12 @@ Memory and thread sanitizer builds run in CI.
     The relevant cases were ported and the rest listed as gaps.
 - **What it found.** Building the binding turned up several RR core issues, written up in
   `docs/upstream-proposals/`:
-  - thread-pool handlers and timers that keep shut-down nodes alive;
+  - thread-pool handlers that keep shut-down nodes alive (partly fixed upstream);
   - a race in which every client drops a wire broadcaster's initial value;
-  - lock-order and leak reports from the sanitizers.
-- **Size.** 56 commits. About 9,200 lines of C++ in `rr_lua_core`, 500 of SWIG interface,
-  3,700 of tests, 600 of build and CI scripts, and 460 of examples.
+  - races, a deadlock and shutdown leaks from the sanitizers, fixed in robotraconteur PRs 502
+    and 503.
+- **Size.** About 80 commits. About 9,500 lines of C++ in `rr_lua_core`, 500 of SWIG interface,
+  4,100 of tests, 600 of build and CI scripts, and 500 of examples.
 
 AI-generated code can be wrong in ways that look confident. The test suite is the best evidence
 of what works; the gaps above are the known limits, not a complete list.

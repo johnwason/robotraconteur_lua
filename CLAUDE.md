@@ -253,8 +253,9 @@ a Lua handler would have to block that thread until the next pump.
   `ServiceStub::CallbackCall` to return the reply on its pool thread, so it waits for the Lua thread,
   bounded by the node's request timeout, and closing the state releases it at once (the queued
   task's destructor answers with an error before any node shuts down). Every node the binding creates is initialized with `rl::init_node`
-  (`rrlua/thread_pool.hpp`), never a bare `Init()`: RR core leaks shut-down nodes through queued
-  handlers and a late cleanup timer (`docs/upstream-proposals/threadpool-shutdown-pending-handlers.md`).
+  (`rrlua/thread_pool.hpp`), never a bare `Init()`: RR core leaks shut-down nodes through handlers
+  still queued at shutdown (`docs/upstream-proposals/threadpool-shutdown-pending-handlers.md`; the
+  late cleanup timer is fixed in core, the queued handlers are not).
 - **Reentrancy:** a blocking RR call from a server handler while the pump is waiting can deadlock.
   Detect this and raise an error.
 - **Symbols:** hide them (`-fvisibility=hidden`, `--exclude-libs,ALL` as in

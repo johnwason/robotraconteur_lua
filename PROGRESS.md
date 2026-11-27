@@ -20,12 +20,12 @@ that pin is **fully green**: secret scan, `verify`, TSan and ASan.
 | M0.6 GitHub Actions CI | done | CI runs in the scratch repository; full run 44702668545 green (secret scan, verify, ASan, TSan) |
 | M1 Numerics | removed | Dropped from scope 2026-11-11; see "Decisions and plan changes" |
 | M2.1 Dispatch queue, `rr.step` | done | Nodes, default node, borrowed-node C++ API, per-state queue, `rr.step(budget)`; teardown with live threads tested in `host_sim` |
-| M2.2 `host_sim` harness | done, sanitizer CI reports RR core findings | Scenarios `states`, `borrowed` and `connection` (states closed with live connections) pass. ASan leak in `connection` waits on the RR core fix |
+| M2.2 `host_sim` harness | done | Scenarios `states`, `borrowed` and `connection` (states closed with live connections) pass. ASan and TSan clean with PR 503 pinned (run 46080688952) |
 | M2.3 `rr.array`, marshalling | done | Every type, including multidim arrays of pods and namedarrays, round trips through the real wire format and against the C++ test server (TS1, TS3, TS5) |
-| M2.4 Connect, properties, functions, objrefs | done, sanitizer CI reports RR core findings | TS1, TS3 and TS5 pass on both runtimes; full CI green except the two RR core sanitizer findings (see In progress) |
-| M3 Client streaming and async | done, sanitizer CI reports RR core findings | Events, callbacks, wires, pipes, async ops, `rr.await`, nested-wait detection; `host_sim streaming` and the large-array check pass on both runtimes |
-| M4 Server core | done, sanitizer CI reports RR core findings | Services with properties, functions, events, objref registry, wire broadcasters and receivers, pipes; Python client and `host_sim service` pass on both runtimes |
-| M5 Remaining parity | done, sanitizer CI reports RR core findings | Generators, numeric memories, subscriptions, discovery, authentication; MATLAB coverage ported; TypeScript/Racket review done with gaps listed |
+| M2.4 Connect, properties, functions, objrefs | done | TS1, TS3 and TS5 pass on both runtimes; full CI green, sanitizers included (run 46080688952) |
+| M3 Client streaming and async | done | Events, callbacks, wires, pipes, async ops, `rr.await`, nested-wait detection; `host_sim streaming` and the large-array check pass on both runtimes |
+| M4 Server core | done | Services with properties, functions, events, objref registry, wire broadcasters and receivers, pipes; Python client and `host_sim service` pass on both runtimes |
+| M5 Remaining parity | done | Generators, numeric memories, subscriptions, discovery, authentication; MATLAB coverage ported; TypeScript/Racket review done with gaps listed |
 | M6 CoppeliaSim slice | human gate | Install and licensing needed |
 | M7 Tesseract integration | human gate | Confirm demand first |
 
@@ -39,8 +39,9 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
    leaks (`host_sim connection`, `streaming`, `service`, ts3's test server, `server.lua_client`)
    are gone and TSan stays clean (one documented suppression). Move the pin to master once PR 503
    merges.
-2. Drop "sanitizer CI reports RR core findings" from the milestone table once the pin is on
-   master.
+2. The thread-pool drain workaround (`rl::ThreadPool`) is still needed: `node_release stock`
+   leaks 30 of 30 nodes at the PR 503 pin (see the proposal's status). The wire initial-value
+   proposal is also still open.
 3. One `luajit.host_sim.streaming` run under heavy host load (another project's build) lost the
    in-process test server ("Transport Closed", then connect timeouts) and hung until ctest's
    300 s timeout; it passed 6 of 6 alone and in the next full `verify.sh`. Watch for it in CI.
@@ -400,6 +401,11 @@ None.
 
 Record the date, the evidence, and what changed.
 
+- 2026-11-27: Docs cleanup before the first public push. Milestones M2.2 to M5 are plain `done`
+  now that sanitizer CI is green. Upstream proposals rechecked at the PR 503 pin: the thread-pool
+  proposal is partly fixed in core (weak node in `Post`, cleanup task checks shutdown, member
+  `threads` cleared), but queued handlers still leak the node (`node_release stock` 30 of 30), so
+  `rl::ThreadPool` stays; the wire initial-value bug is unchanged.
 - 2026-11-27: Pin moved to robotraconteur PR 503's head `22c20c1` (shutdown leak fixes). PR 502
   was squash-merged to master as `caf757b`; PR 503 is 16 commits on it. Local verify 18 of 18 per
   runtime; full CI run 46080688952 green in all jobs, ASan included, so the RR core shutdown

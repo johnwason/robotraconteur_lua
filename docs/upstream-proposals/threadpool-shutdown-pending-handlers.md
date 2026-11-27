@@ -1,7 +1,20 @@
 # Shut-down nodes are never freed: queued handlers and a late cleanup timer hold them
 
-Status: proposal only; not sent upstream (sessions may not open issues or PRs). Applies to Robot
-Raconteur core at `7cd1610c519613f241b25453754fb118b270cdaf`.
+Status (2026-11-27): partly fixed upstream. Written against Robot Raconteur core at
+`7cd1610c519613f241b25453754fb118b270cdaf`; rechecked at the current pin, robotraconteur PR 503's
+head `22c20c146412c8654ec115e80c14f5a762a18322`:
+
+- **Fixed in core:** `Post` and `TryPost` bind a `weak_ptr` to the node; `StartPeriodicCleanupTask`
+  returns when the node is shut down (the second change below); `Shutdown()` clears the member
+  `threads`.
+- **Fixed by PR 503 another way:** RR's own objects (clients, connectors, discovery searches,
+  subscriptions) now release themselves from node shutdown listeners, which run before the pool
+  stops, instead of relying on queued handlers. With it pinned, every ASan leak in this project's
+  CI is gone.
+- **Still open:** `ThreadPool::Shutdown()` still leaves unrun handlers in `_io_context`, so a
+  posted function that holds the node keeps it alive. `tests/node_release` (`node_release stock`)
+  still leaks 30 of 30 nodes at the pin; the binding's pool leaks 0 of 30. The first change below
+  is still the proposal.
 
 ## Problem
 

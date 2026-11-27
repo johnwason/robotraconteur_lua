@@ -2,6 +2,10 @@
 
 Found 2026-11-20 while building Lua services (M4) at the pinned RR core commit.
 
+Status (2026-11-27): still present at the current pin, robotraconteur PR 503's head `22c20c1`
+(`WireServerBase::WireCommand` in `WireMember.cpp` still fires the connect callback before it
+creates the reply). Not sent upstream; sessions may not open issues or PRs.
+
 ## What happens
 
 `WireServerBase::WireCommand` handles `WireConnectReq` by creating the server-side connection and
