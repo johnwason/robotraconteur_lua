@@ -399,6 +399,14 @@ None.
 
 Record the date, the evidence, and what changed.
 
+- 2026-11-26: Trial pin of RR core to robotraconteur PR 502's head,
+  `4886a7b5a88e4523244efbd1c9fc37655fe03ba7` (branch `client-request-fixes`, on master `7638d31`),
+  at the project owner's request. Moved from master `b746db8`. PR 502 addresses the findings
+  under "Sanitizer findings with an instrumented test server": the request handler that ran after
+  `AsyncProcessRequest` threw, the unlocked `GetConnected()`, the test server exiting with the node
+  running after a failed setup, and the test service's `o6_op` deadlock. Not merged upstream yet:
+  move the pin to master once it is.
+
 - 2026-11-26: Moved the RR core pin from `fe165c6d` to master
   `b746db80845a7345c8fc4c7b002dbe2582e20ea4` (PRs 497-500; 498 fixes a use-after-free in
   `TcpAcceptor::CloseSocket` at transport close), at the project owner's request, to test whether
