@@ -30,8 +30,7 @@ The work is tracked in [`PROGRESS.md`](PROGRESS.md). Known gaps and limits:
 - **Transports:** only TCP is tested.
 - **Building:** only through the project's container scripts on Linux x86_64. There are no
   prebuilt packages. RR core is pinned to an unmerged pull request (robotraconteur PR 503,
-  shutdown leak fixes)
-  until it is merged.
+  shutdown leak fixes) until it is merged.
 - **Sanitizer CI passes** (memory and thread sanitizers) with RR core at PR 503, which fixes
   RR core's shutdown leaks. The thread sanitizer has one documented suppression for an RR core
   lock-order report that cannot deadlock. The findings are recorded in `PROGRESS.md` and
