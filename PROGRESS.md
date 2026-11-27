@@ -34,8 +34,9 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
 
 ## Next
 
-1. Read the next full CI run: ts3 and ts5 should now start the TSan test server; see what TSan
-   reports remain.
+1. TSan (run 45930163105, at `99d3486`) fails only on RR core: the test server's `skels_lock`
+   lock-order inversion (ts1) and the discovery inversion (`server.lua_client`); ts3 and ts5
+   pass. `host_sim service`'s `GetConnected()` race is intermittent (passed in this run).
 2. The remaining sanitizer reports are RR core's (shutdown leaks, `AsyncProcessRequest` leaving a
    request registered when the send throws, the unlocked `GetConnected()`, the discovery
    lock-order inversion): rerun the full CI when the core changes.
@@ -78,6 +79,10 @@ own static RR core). Run 45924055978, RR core `b746db8`:
   `o6_op` calls `ReleaseServicePath` while holding it: two concurrent clients can deadlock. The
   binding is not exposed (its `GetSubObj` takes only its own object mutex, briefly, and it never
   calls `ReleaseServicePath`).
+- ASan, run 45928662207: with its output captured, the ts3 test server (TestService3) leaks
+  136,691 bytes at exit, all indirect (a reference cycle): its `ServerContext`, skels, wire and
+  pipe servers and parsed service definitions. Same class as the other RR core shutdown leaks; it
+  was hidden while the server's output was discarded.
 - The C++ test server's output includes gtest "Failure" lines from ts1's deliberate wrong-value
   checks; only sanitizer reports fail the test.
 - The discovery lock-order inversion (`server.lua_client`) and the ASan shutdown leaks are
