@@ -403,7 +403,8 @@ Record the date, the evidence, and what changed.
 
 - 2026-11-27: The project owner says memories and locks are rarely used and no real service
   needs them. Pod and namedarray memories and object/monitor locks stay unimplemented and are
-  not priorities; the numeric memories already done are kept.
+  not priorities; the numeric memories already done are kept. The same applies to exception
+  subnames and parameters: not used in practice.
 
 - 2026-11-27: Moved the trial pin from PR 502's earlier head `4886a7b` to its updated head
   `61548d2f55b94f52156a854d525d2402f388b1d5`, which adds two commits: `transports` cleared under
