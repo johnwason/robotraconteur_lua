@@ -405,6 +405,11 @@ None.
 
 Record the date, the evidence, and what changed.
 
+- 2026-11-27: Moved the trial pin from PR 502's earlier head `4886a7b` to its updated head
+  `61548d2f55b94f52156a854d525d2402f388b1d5`, which adds two commits: `transports` cleared under
+  `transports_lock` in `Shutdown()`, and `is_shutdown` read under `thread_pool_lock`. These are
+  the two RR core races found on the earlier head.
+
 - 2026-11-26: Added `tests/sanitizers/tsan.supp` with one entry, for the RR core discovery
   lock-order inversion reported in `server.lua_client` since 1.3.0. RR core's review classed it
   as not a bug, and the code at the pin agrees: the two locks are `Discovery_findservicebytype`'s
