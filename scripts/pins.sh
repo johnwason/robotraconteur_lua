@@ -12,7 +12,7 @@ COMPAT53_REPO=https://github.com/lunarmodules/lua-compat-5.3
 COMPAT53_COMMIT=2d3c70b95bf076816d974664d62070abe7c6e7fc
 
 RR_REPO=https://github.com/robotraconteur/robotraconteur
-RR_COMMIT=61548d2f55b94f52156a854d525d2402f388b1d5   # PR 502 head (client-request-fixes), on master 7638d31; trial pin
+RR_COMMIT=22c20c146412c8654ec115e80c14f5a762a18322   # PR 503 head (shutdown-leak-fixes), on master caf757b (PR 502 merged); trial pin
 
 PY_ROBOTRACONTEUR_VERSION=1.2.9
 PY_NUMPY_VERSION=2.5.4   # required by the robotraconteur wheel; pinned for reproducibility
