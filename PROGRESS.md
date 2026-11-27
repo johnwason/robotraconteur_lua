@@ -352,6 +352,11 @@ None.
 
 Record the date, the evidence, and what changed.
 
+- 2026-11-26: Moved the RR core pin from `fe165c6d` to master
+  `b746db80845a7345c8fc4c7b002dbe2582e20ea4` (PRs 497-500; 498 fixes a use-after-free in
+  `TcpAcceptor::CloseSocket` at transport close), at the project owner's request, to test whether
+  the TSan `TcpTransportConnection` race is fixed. `bootstrap.sh` rebuilt; `verify.sh` passed on
+  both runtimes (18 tests each) with no binding change.
 - 2026-11-26: Moved the RR core pin from `7cd1610c519613f241b25453754fb118b270cdaf` to
   `fe165c6dcbcfb3864674b946e173a7cc1215c41e` (master, the merge of robotraconteur PR 494: a
   344-commit hardening series, version 1.3.0), at the project owner's request after a review of
