@@ -31,7 +31,9 @@ end
 
 function M.start_server()
   server_log = os.tmpname()
-  server = assert(io.popen(server_path .. " --robotraconteur-tcp-port=" .. M.port .. " >" .. server_log .. " 2>&1", "w"))
+  -- SO_REUSEADDR (off by default in RR core): a server that exited with connections still open
+  -- leaves the port in TIME_WAIT, and the next test's server could not bind it.
+  server = assert(io.popen("ROBOTRACONTEUR_TCP_SERVER_REUSEADDR=1 " .. server_path .. " --robotraconteur-tcp-port=" .. M.port .. " >" .. server_log .. " 2>&1", "w"))
 end
 
 function M.stop_server()

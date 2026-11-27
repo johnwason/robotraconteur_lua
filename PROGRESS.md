@@ -34,8 +34,8 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
 
 ## Next
 
-1. Read the next full CI run: whether ts3 and ts5 still fail to start the TSan test server (its
-   output is now captured), and what TSan reports remain with the one-shot completions.
+1. Read the next full CI run: ts3 and ts5 should now start the TSan test server; see what TSan
+   reports remain.
 2. The remaining sanitizer reports are RR core's (shutdown leaks, `AsyncProcessRequest` leaving a
    request registered when the send throws, the unlocked `GetConnected()`, the discovery
    lock-order inversion): rerun the full CI when the core changes.
@@ -64,9 +64,22 @@ own static RR core). Run 45924055978, RR core `b746db8`:
 - Real, RR core: `ClientContext::GetConnected()` reads `m_Connected` without `m_Connected_lock`
   (TSan, `host_sim service`, against `AsyncClose1`'s locked write, Client.cpp:1428 and 2350).
   This also settles the earlier 0.14 s `host_sim service` pass: it now runs, 0.63 s.
-- ts3 and ts5 could not connect to the TSan test server after ts1 aborted ("Connection
-  refused"); they pass under ASan with an instrumented server. The test helper now keeps the
-  server's output, shows it when connecting fails, and fails on sanitizer reports in it.
+- ts3 and ts5 could not connect to the TSan test server after ts1 failed. Run 45928662207, with
+  the server's output captured, showed why: "bind: Address already in use". RR core sets
+  SO_REUSEADDR only with `ROBOTRACONTEUR_TCP_SERVER_REUSEADDR=1`, so a server that exits with
+  connections open leaves the port in TIME_WAIT. The test helper now sets it for the server.
+  That server then exited, after its failed start, with RR threads still running; TSan reported a
+  heap-use-after-free in Boost.Regex's traits cache during exit (the test server program's
+  shutdown, not the binding).
+- With the one-shot completions, ts1's client-side race is gone (run 45928662207). The TSan test
+  server now reports a lock-order inversion, real and in RR core: `ServerContext::GetObjectSkel`
+  calls the service's `GetSubObj` (user code) while holding `skels_lock`, and
+  `ReleaseServicePath1` takes `skels_lock`. The test service's `get_o6` takes `o6_lock`, and
+  `o6_op` calls `ReleaseServicePath` while holding it: two concurrent clients can deadlock. The
+  binding is not exposed (its `GetSubObj` takes only its own object mutex, briefly, and it never
+  calls `ReleaseServicePath`).
+- The C++ test server's output includes gtest "Failure" lines from ts1's deliberate wrong-value
+  checks; only sanitizer reports fail the test.
 - The discovery lock-order inversion (`server.lua_client`) and the ASan shutdown leaks are
   unchanged.
 
