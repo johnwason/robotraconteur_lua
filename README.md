@@ -29,12 +29,13 @@ The work is tracked in [`PROGRESS.md`](PROGRESS.md). Known gaps and limits:
   callbacks, and error subnames and parameters. None of these is used by real services.
 - **Transports:** only TCP is tested.
 - **Building:** only through the project's container scripts on Linux x86_64. There are no
-  prebuilt packages. RR core is pinned to an unmerged pull request (robotraconteur PR 503)
+  prebuilt packages. RR core is pinned to an unmerged pull request (robotraconteur PR 503,
+  shutdown leak fixes)
   until it is merged.
-- **Memory sanitizer CI fails** on leaks inside RR core (not this binding) when nodes shut
-  down with live connections or pending timers. The thread sanitizer job passes, with one
-  documented suppression for an RR core lock-order report that cannot deadlock. The findings
-  are recorded in `PROGRESS.md` and [`docs/upstream-proposals/`](docs/upstream-proposals/).
+- **Sanitizer CI passes** (memory and thread sanitizers) with RR core at PR 503, which fixes
+  RR core's shutdown leaks. The thread sanitizer has one documented suppression for an RR core
+  lock-order report that cannot deadlock. The findings are recorded in `PROGRESS.md` and
+  [`docs/upstream-proposals/`](docs/upstream-proposals/).
 
 ## A short example
 
