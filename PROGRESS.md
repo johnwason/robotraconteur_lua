@@ -6,8 +6,9 @@ machine, knows where things stand. Confirm what it says against `git log` and `s
 ## Status
 
 **Last verified state (2026-11-28):** `verify.sh` passes locally on Lua 5.4.9 and LuaJIT 2.1, 17
-tests each, against RR core at master `5921787` (robotraconteur PRs 502 and 503 merged). Full
-scratch CI run 46103131076 at this pin is **fully green**: secret scan, `verify`, TSan and ASan.
+tests each, against RR core at master `f86d0b5` (robotraconteur PRs 502, 503 and 504 merged).
+Full scratch CI run 46127815697 at this pin is **fully green**: secret scan, `verify`, TSan and
+ASan.
 
 | Task | Status | Notes |
 |---|---|---|
@@ -33,14 +34,19 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
 
 ## Next
 
-1. RR core is pinned to master `5921787` (PR 503 merged; its final head `9acc1ba` has the
-   identical tree and adds the `TcpTransportConnection::MessageReceived` socket-lock fix for the
-   intermittent ts1 TSan race seen in run 46086977645). Watch the next few TSan runs for that
-   race. A Python `robotraconteur` release containing these fixes would let the test peer match.
+1. RR core is pinned to master `f86d0b5` (PR 504, the heartbeat fix, on top of PRs 502 and 503;
+   the planned release point after a version bump). PR 504 reviewed: correct. It matters for Lua
+   clients that only listen (a `robot_state` wire subscription was being dropped about once a
+   minute since 1.3.0). Re-pin to the release tag once it exists. Watch TSan runs for the ts1
+   TCP race fixed in PR 503's final commit. A Python `robotraconteur` release containing these fixes would let the test peer match.
 2. The wire initial-value proposal is still open (rechecked at the PR 503 pin).
-3. One `luajit.host_sim.streaming` run under heavy host load (another project's build) lost the
-   in-process test server ("Transport Closed", then connect timeouts) and hung until ctest's
-   300 s timeout; it passed 6 of 6 alone and in the next full `verify.sh`. Watch for it in CI.
+3. `host_sim.streaming` flake under CPU load, explained (2026-11-28): a deadlock in RR core's C++
+   test service, not the binding or the library. `p1_packet_received` posts one task per pipe
+   packet; each takes `p1_lock` and echoes with a blocking `SendPacket`. Under load 20 tasks fill
+   the server's pool, 19 wait on the lock, and the holder's send completion has no pool thread
+   (gdb stacks, 2 of 4 stuck runs; reproduced 3 of 24 with all cores busy). The test then hangs
+   in the server's shutdown until ctest's 300 s timeout. Written up for the core agent (not sent); the fix belongs
+   in `test/cpp/service/ServiceTest.cpp`. Re-pin when it lands.
 4. `examples` failed once in a full local `verify.sh` at the master pin (2026-11-28):
    `robot_client_trajectory.lua` got "Trajectory tolerance failure" from the simulated robot
    (Python `robotraconteur_abstract_robot`) at about 10 s, while the other tests ran in
@@ -406,6 +412,10 @@ None.
 
 Record the date, the evidence, and what changed.
 
+- 2026-11-28: Pin moved to master `f86d0b5` (PR 504: heartbeats were skipped on connections that
+  only receive, so the peer closed them about every minute since 1.3.0). Reviewed the diff; local
+  verify 17 of 17 per runtime (one earlier run hit the `host_sim.streaming` flake, see "Next" 3);
+  full CI run 46127815697 green.
 - 2026-11-28: Pin moved to master `5921787`: robotraconteur PR 503 was squash-merged. Its
   final head `9acc1ba` (same tree as `5921787`) is five commits past the tested `22c20c1`: test
   fixes and the `TcpTransportConnection::MessageReceived` lock around `local_endpoint()` (the
