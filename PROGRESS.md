@@ -7,7 +7,7 @@ machine, knows where things stand. Confirm what it says against `git log` and `s
 
 **Last verified state (2026-11-28):** `verify.sh` passes locally on Lua 5.4.9 and LuaJIT 2.1, 17
 tests each, against RR core at master `5921787` (robotraconteur PRs 502 and 503 merged). Full
-scratch CI at this pin: see "Next" item 1.
+scratch CI run 46103131076 at this pin is **fully green**: secret scan, `verify`, TSan and ASan.
 
 | Task | Status | Notes |
 |---|---|---|
