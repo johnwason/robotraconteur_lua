@@ -7,8 +7,9 @@ machine, knows where things stand. Confirm what it says against `git log` and `s
 
 **Last verified state (2026-11-27):** `verify.sh` passes locally on Lua 5.4.9 and LuaJIT 2.1, 17
 tests each, against RR core at robotraconteur PR 503's head `22c20c1` (shutdown leak fixes, on
-master `caf757b`, which includes the merged PR 502; a trial pin). Scratch CI run 46080688952 at
-that pin is **fully green**: secret scan, `verify`, TSan and ASan.
+master `caf757b`, which includes the merged PR 502; a trial pin). Scratch CI run 46089501677 at
+that pin, with RR core's own thread pool, is **fully green**: secret scan, `verify`, TSan and
+ASan (one earlier run hit the intermittent RR core TCP race listed in "Next").
 
 | Task | Status | Notes |
 |---|---|---|
