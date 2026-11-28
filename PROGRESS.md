@@ -45,8 +45,11 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
    packet; each takes `p1_lock` and echoes with a blocking `SendPacket`. Under load 20 tasks fill
    the server's pool, 19 wait on the lock, and the holder's send completion has no pool thread
    (gdb stacks, 2 of 4 stuck runs; reproduced 3 of 24 with all cores busy). The test then hangs
-   in the server's shutdown until ctest's 300 s timeout. Written up for the core agent (not sent); the fix belongs
-   in `test/cpp/service/ServiceTest.cpp`. Re-pin when it lands.
+   in the server's shutdown until ctest's 300 s timeout. Fix tried (2026-11-28): branch `test-service-p1-async-send`
+   (`2520981`, on master `f86d0b5`, the owner's fork) echoes with `AsyncSendPacket`. Local branch
+   `exp/test-service-p1`: 40 of 40 loaded stress runs pass (4.9-6.5 s), verify 17 of 17 per
+   runtime, full CI run 46172298700 green with the sanitized test server. Re-pin when it is
+   merged (or in the release).
 4. `examples` failed once in a full local `verify.sh` at the master pin (2026-11-28):
    `robot_client_trajectory.lua` got "Trajectory tolerance failure" from the simulated robot
    (Python `robotraconteur_abstract_robot`) at about 10 s, while the other tests ran in
