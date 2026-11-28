@@ -111,7 +111,7 @@ Memory and thread sanitizer builds run in CI.
     The relevant cases were ported and the rest listed as gaps.
 - **What it found.** Building the binding turned up several RR core issues, written up in
   `docs/upstream-proposals/`:
-  - thread-pool handlers that keep shut-down nodes alive (partly fixed upstream);
+  - thread-pool handlers that keep shut-down nodes alive (fixed upstream);
   - a race in which every client drops a wire broadcaster's initial value;
   - races, a deadlock and shutdown leaks from the sanitizers, fixed in robotraconteur PRs 502
     and 503.

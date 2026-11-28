@@ -2,7 +2,6 @@
 #include "rrlua/context.hpp"
 
 #include "rrlua/client.hpp"
-#include "rrlua/thread_pool.hpp"
 
 #include <new>
 #include <stdexcept>
@@ -134,7 +133,7 @@ std::shared_ptr<NodeEntry> StateContext::create_node(const std::string& name, in
     if (!name.empty())
         node->SetNodeName(name);
     node->SetDynamicServiceFactory(RR_MAKE_SHARED<DynamicStubFactory>());
-    init_node(node);
+    node->Init();
     if (thread_count > 0)
         node->SetThreadPoolCount(thread_count);
     // Client transports. Server transports are started explicitly (M4).

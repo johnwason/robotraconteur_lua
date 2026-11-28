@@ -21,7 +21,6 @@
 
 #include "rrlua/lua.hpp"
 #include "rrlua/module.hpp"
-#include "rrlua/thread_pool.hpp"
 
 #include <RobotRaconteur.h>
 
@@ -161,7 +160,7 @@ void scenario_borrowed()
     // The host's own node, created and owned in C++.
     auto node = RR_MAKE_SHARED<RobotRaconteur::RobotRaconteurNode>();
     node->SetNodeName("experimental.host_sim_host");
-    rl::init_node(node);
+    node->Init();
     std::string id = node->NodeID().ToString();
 
     lua_State* a = open_state();
@@ -564,7 +563,7 @@ void scenario_service()
     // The host's node, with a TCP server the host starts; Lua states come and go.
     auto host = RR_MAKE_SHARED<RobotRaconteur::RobotRaconteurNode>();
     host->SetNodeName("experimental.host_sim_service_host");
-    rl::init_node(host);
+    host->Init();
     auto tcp = RR_MAKE_SHARED<RobotRaconteur::TcpTransport>(host);
     tcp->StartServer(0);
     host->RegisterTransport(tcp);

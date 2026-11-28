@@ -3,7 +3,7 @@
 find_package(RobotRaconteur REQUIRED)
 
 add_library(rr_lua_core STATIC
-  src/guard.cpp src/thread_pool.cpp src/dispatch.cpp src/context.cpp src/node.cpp
+  src/guard.cpp src/dispatch.cpp src/context.cpp src/node.cpp
   src/module.cpp src/array.cpp src/marshal.cpp src/client.cpp src/async.cpp src/ops.cpp src/streaming.cpp src/server.cpp src/generator.cpp src/memory.cpp src/subscription.cpp src/defaults.cpp
   src/testvectors.cpp)
 target_include_directories(rr_lua_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")

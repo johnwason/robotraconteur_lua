@@ -252,10 +252,11 @@ a Lua handler would have to block that thread until the next pump.
   must never wait on the pump. The one exception is a client callback: RR core requires
   `ServiceStub::CallbackCall` to return the reply on its pool thread, so it waits for the Lua thread,
   bounded by the node's request timeout, and closing the state releases it at once (the queued
-  task's destructor answers with an error before any node shuts down). Every node the binding creates is initialized with `rl::init_node`
-  (`rrlua/thread_pool.hpp`), never a bare `Init()`: RR core leaks shut-down nodes through handlers
-  still queued at shutdown (`docs/upstream-proposals/threadpool-shutdown-pending-handlers.md`; the
-  late cleanup timer is fixed in core, the queued handlers are not).
+  task's destructor answers with an error before any node shuts down). Nodes use RR core's own thread pool (plain `Init()`). Its
+  `Shutdown()` does not run work still queued, so nothing the binding posts or hands to RR may
+  hold the node (or an object that holds it) strongly with no other way to be released: release
+  it from a node shutdown listener (`RobotRaconteurNode::AddShutdownListener`), as RR core does
+  (`docs/upstream-proposals/threadpool-shutdown-pending-handlers.md`).
 - **Reentrancy:** a blocking RR call from a server handler while the pump is waiting can deadlock.
   Detect this and raise an error.
 - **Symbols:** hide them (`-fvisibility=hidden`, `--exclude-libs,ALL` as in

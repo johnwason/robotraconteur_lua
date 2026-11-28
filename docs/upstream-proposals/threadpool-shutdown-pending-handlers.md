@@ -1,20 +1,20 @@
 # Shut-down nodes are never freed: queued handlers and a late cleanup timer hold them
 
-Status (2026-11-27): partly fixed upstream. Written against Robot Raconteur core at
-`7cd1610c519613f241b25453754fb118b270cdaf`; rechecked at the current pin, robotraconteur PR 503's
-head `22c20c146412c8654ec115e80c14f5a762a18322`:
+Status (2026-11-27): **resolved upstream; kept for the record.** Written against Robot
+Raconteur core at `7cd1610c519613f241b25453754fb118b270cdaf`; rechecked at robotraconteur PR
+503's head `22c20c146412c8654ec115e80c14f5a762a18322`:
 
 - **Fixed in core:** `Post` and `TryPost` bind a `weak_ptr` to the node; `StartPeriodicCleanupTask`
   returns when the node is shut down (the second change below); `Shutdown()` clears the member
   `threads`.
-- **Fixed by PR 503 another way:** RR's own objects (clients, connectors, discovery searches,
-  subscriptions) now release themselves from node shutdown listeners, which run before the pool
-  stops, instead of relying on queued handlers. With it pinned, every ASan leak in this project's
-  CI is gone.
-- **Still open:** `ThreadPool::Shutdown()` still leaves unrun handlers in `_io_context`, so a
-  posted function that holds the node keeps it alive. `tests/node_release` (`node_release stock`)
-  still leaks 30 of 30 nodes at the pin; the binding's pool leaks 0 of 30. The first change below
-  is still the proposal.
+- **Handled by design, not by a drain:** `ThreadPool::Shutdown()` still leaves unrun handlers in
+  `_io_context`, but RR's objects (clients, connectors, discovery searches, subscriptions)
+  release themselves from node shutdown listeners (`RobotRaconteurNode::AddShutdownListener`),
+  which run before the pool stops. Code that posts work holding the node strongly is expected to
+  do the same. The first change below is therefore not needed.
+- **Evidence:** with the binding's workaround removed (RR's own pool, plain `Init()`), every test
+  passes under ASan and TSan (scratch CI run 46084375403), `teardown_stress` included; the only
+  leak left was `node_release`'s own handlers, which hold the node strongly on purpose.
 
 ## Problem
 
@@ -130,11 +130,8 @@ And make the cleanup task respect shutdown. `Shutdown()` sets `is_shutdown` unde
                            boost::bind(&RobotRaconteurNode::PeriodicCleanupTask, node, RR_BOOST_PLACEHOLDERS(_1)));
 ```
 
-## Workaround in this project
+## Workaround in this project (removed 2026-11-27)
 
-`rl::ThreadPool` (`rr_lua_core/include/rrlua/thread_pool.hpp`) subclasses `ThreadPool`,
-overrides `Shutdown()` to call the base and then drain `_io_context` the same way, and
-`rl::init_node` installs it through `RobotRaconteurNode::SetThreadPoolFactory` on every node the
-binding creates. `rl::init_node` then creates the pool and waits until every pool thread has
-blocked on a barrier task, which, as handlers run in FIFO order, means `StartPeriodicCleanupTask`
-has finished before the node can be shut down. Remove both once a fixed RR release is pinned.
+`rl::ThreadPool` subclassed `ThreadPool` and drained `_io_context` after the base shutdown, and
+`rl::init_node` waited until the cleanup task had run before returning. Both, and the
+`node_release` test, were removed once the pinned core no longer needed them.

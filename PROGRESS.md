@@ -5,7 +5,7 @@ machine, knows where things stand. Confirm what it says against `git log` and `s
 
 ## Status
 
-**Last verified state (2026-11-27):** `verify.sh` passes locally on Lua 5.4.9 and LuaJIT 2.1, 18
+**Last verified state (2026-11-27):** `verify.sh` passes locally on Lua 5.4.9 and LuaJIT 2.1, 17
 tests each, against RR core at robotraconteur PR 503's head `22c20c1` (shutdown leak fixes, on
 master `caf757b`, which includes the merged PR 502; a trial pin). Scratch CI run 46080688952 at
 that pin is **fully green**: secret scan, `verify`, TSan and ASan.
@@ -39,9 +39,7 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
    leaks (`host_sim connection`, `streaming`, `service`, ts3's test server, `server.lua_client`)
    are gone and TSan stays clean (one documented suppression). Move the pin to master once PR 503
    merges.
-2. The thread-pool drain workaround (`rl::ThreadPool`) is still needed: `node_release stock`
-   leaks 30 of 30 nodes at the PR 503 pin (see the proposal's status). The wire initial-value
-   proposal is also still open.
+2. The wire initial-value proposal is still open (rechecked at the PR 503 pin).
 3. One `luajit.host_sim.streaming` run under heavy host load (another project's build) lost the
    in-process test server ("Transport Closed", then connect timeouts) and hung until ctest's
    300 s timeout; it passed 6 of 6 alone and in the next full `verify.sh`. Watch for it in CI.
@@ -401,11 +399,17 @@ None.
 
 Record the date, the evidence, and what changed.
 
+- 2026-11-27: Removed the thread-pool workaround (`rl::ThreadPool`, `rl::init_node`, the
+  `node_release` test); nodes use RR core's pool with plain `Init()`. At the PR 503 pin, core
+  binds a weak node in `Post`/`TryPost`, the cleanup task checks shutdown, and RR objects release
+  themselves from node shutdown listeners, so a drain is not needed (the project owner pointed at
+  `AddShutdownListener`). Evidence: experiment branch with the workaround disabled, scratch CI run
+  46084375403: every test passes under ASan and TSan; the only leak was `node_release`'s own
+  handlers, which hold the node strongly by design. Rule in `CLAUDE.md`: work that holds the node
+  must be released from a shutdown listener. Test count is 17 per runtime.
 - 2026-11-27: Docs cleanup before the first public push. Milestones M2.2 to M5 are plain `done`
-  now that sanitizer CI is green. Upstream proposals rechecked at the PR 503 pin: the thread-pool
-  proposal is partly fixed in core (weak node in `Post`, cleanup task checks shutdown, member
-  `threads` cleared), but queued handlers still leak the node (`node_release stock` 30 of 30), so
-  `rl::ThreadPool` stays; the wire initial-value bug is unchanged.
+  now that sanitizer CI is green. Upstream proposals rechecked at the PR 503 pin (thread-pool:
+  see the entry above; the wire initial-value bug is unchanged).
 - 2026-11-27: Pin moved to robotraconteur PR 503's head `22c20c1` (shutdown leak fixes). PR 502
   was squash-merged to master as `caf757b`; PR 503 is 16 commits on it. Local verify 18 of 18 per
   runtime; full CI run 46080688952 green in all jobs, ASan included, so the RR core shutdown
