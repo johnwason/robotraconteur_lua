@@ -5,10 +5,10 @@ machine, knows where things stand. Confirm what it says against `git log` and `s
 
 ## Status
 
-**Last verified state (2026-11-28):** `verify.sh` passes locally on Lua 5.4.9 and LuaJIT 2.1, 17
-tests each, against RR core at master `f86d0b5` (robotraconteur PRs 502, 503 and 504 merged).
-Full scratch CI run 46127815697 at this pin is **fully green**: secret scan, `verify`, TSan and
-ASan.
+**Last verified state (2026-11-28):** RR core pinned to master `00863cf` (1.3.1: PRs 502, 503,
+504 and the version bump). Full scratch CI run 46175314956 at this pin is **fully green**:
+secret scan, `verify`, TSan and ASan. Local `verify.sh` (17 tests per runtime) last ran at
+`f86d0b5`, which differs only in version text.
 
 | Task | Status | Notes |
 |---|---|---|
@@ -48,8 +48,9 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
    in the server's shutdown until ctest's 300 s timeout. Fix tried (2026-11-28): branch `test-service-p1-async-send`
    (`2520981`, on master `f86d0b5`, the owner's fork) echoes with `AsyncSendPacket`. Local branch
    `exp/test-service-p1`: 40 of 40 loaded stress runs pass (4.9-6.5 s), verify 17 of 17 per
-   runtime, full CI run 46172298700 green with the sanitized test server. Re-pin when it is
-   merged (or in the release).
+   runtime, full CI run 46172298700 green with the sanitized test server. Follow-up `87a738a`
+   (acks that beat the send handler, ack state under `p1_lock`): stress 40 of 40, verify 17 of 17,
+   CI run 46175342644 green. Re-pin when it is merged.
 4. `examples` failed once in a full local `verify.sh` at the master pin (2026-11-28):
    `robot_client_trajectory.lua` got "Trajectory tolerance failure" from the simulated robot
    (Python `robotraconteur_abstract_robot`) at about 10 s, while the other tests ran in
