@@ -40,6 +40,10 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
    are gone and TSan stays clean (one documented suppression). Move the pin to master once PR 503
    merges.
 2. The wire initial-value proposal is still open (rechecked at the PR 503 pin).
+   Intermittent RR core TSan race (run 46086977645, `servicetest.ts1`; passed in 46080688952
+   and 46084375403 at the same core): `TcpTransportConnection::MessageReceived` reads
+   `socket->local_endpoint()` without the lock `Close()` holds while an abandoned connect closes
+   the socket. The core agent is fixing it; re-pin and rerun the full CI when that lands.
 3. One `luajit.host_sim.streaming` run under heavy host load (another project's build) lost the
    in-process test server ("Transport Closed", then connect timeouts) and hung until ctest's
    300 s timeout; it passed 6 of 6 alone and in the next full `verify.sh`. Watch for it in CI.
