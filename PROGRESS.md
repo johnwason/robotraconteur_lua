@@ -5,11 +5,9 @@ machine, knows where things stand. Confirm what it says against `git log` and `s
 
 ## Status
 
-**Last verified state (2026-11-27):** `verify.sh` passes locally on Lua 5.4.9 and LuaJIT 2.1, 17
-tests each, against RR core at robotraconteur PR 503's head `22c20c1` (shutdown leak fixes, on
-master `caf757b`, which includes the merged PR 502; a trial pin). Scratch CI run 46089501677 at
-that pin, with RR core's own thread pool, is **fully green**: secret scan, `verify`, TSan and
-ASan (one earlier run hit the intermittent RR core TCP race listed in "Next").
+**Last verified state (2026-11-28):** `verify.sh` passes locally on Lua 5.4.9 and LuaJIT 2.1, 17
+tests each, against RR core at master `5921787` (robotraconteur PRs 502 and 503 merged). Full
+scratch CI at this pin: see "Next" item 1.
 
 | Task | Status | Notes |
 |---|---|---|
@@ -35,24 +33,24 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
 
 ## Next
 
-1. Trial pin on robotraconteur PR 503's head (`22c20c1`). Full CI run 46080688952 is green in
-   every job, the first fully green full run since the RR core shutdown leaks appeared: the ASan
-   leaks (`host_sim connection`, `streaming`, `service`, ts3's test server, `server.lua_client`)
-   are gone and TSan stays clean (one documented suppression). Move the pin to master once PR 503
-   merges.
+1. RR core is pinned to master `5921787` (PR 503 merged; its final head `9acc1ba` has the
+   identical tree and adds the `TcpTransportConnection::MessageReceived` socket-lock fix for the
+   intermittent ts1 TSan race seen in run 46086977645). Watch the next few TSan runs for that
+   race. A Python `robotraconteur` release containing these fixes would let the test peer match.
 2. The wire initial-value proposal is still open (rechecked at the PR 503 pin).
-   Intermittent RR core TSan race (run 46086977645, `servicetest.ts1`; passed in 46080688952
-   and 46084375403 at the same core): `TcpTransportConnection::MessageReceived` reads
-   `socket->local_endpoint()` without the lock `Close()` holds while an abandoned connect closes
-   the socket. The core agent is fixing it; re-pin and rerun the full CI when that lands.
 3. One `luajit.host_sim.streaming` run under heavy host load (another project's build) lost the
    in-process test server ("Transport Closed", then connect timeouts) and hung until ctest's
    300 s timeout; it passed 6 of 6 alone and in the next full `verify.sh`. Watch for it in CI.
-4. API documentation: Sphinx with `sphinx_rtd_theme`, like the RR Python docs; the owner is
+4. `examples` failed once in a full local `verify.sh` at the master pin (2026-11-28):
+   `robot_client_trajectory.lua` got "Trajectory tolerance failure" from the simulated robot
+   (Python `robotraconteur_abstract_robot`) at about 10 s, while the other tests ran in
+   parallel. It passed 6 of 6 alone (both runtimes) and in the next full run. Timing under load;
+   if it recurs, loosen the trajectory's timing or run the examples test serially.
+5. API documentation: Sphinx with `sphinx_rtd_theme`, like the RR Python docs; the owner is
    deciding between LuaLS-annotated stubs with `sphinx-lua-ls` (also gives IDE completion) and
    hand-written rst with `sphinxcontrib-luadomain`. Either way a verify check keeps it in step
    with `robotraconteur.i`. Not started.
-5. M6 and M7 are human gates. Remaining gaps are listed under the M5 notes in "In progress".
+6. M6 and M7 are human gates. Remaining gaps are listed under the M5 notes in "In progress".
 
 ## In progress
 
@@ -408,6 +406,10 @@ None.
 
 Record the date, the evidence, and what changed.
 
+- 2026-11-28: Pin moved to master `5921787`: robotraconteur PR 503 was squash-merged. Its
+  final head `9acc1ba` (same tree as `5921787`) is five commits past the tested `22c20c1`: test
+  fixes and the `TcpTransportConnection::MessageReceived` lock around `local_endpoint()` (the
+  intermittent ts1 TSan race).
 - 2026-11-27: Removed the thread-pool workaround (`rl::ThreadPool`, `rl::init_node`, the
   `node_release` test); nodes use RR core's pool with plain `Init()`. At the PR 503 pin, core
   binds a weak node in `Post`/`TryPost`, the cleanup task checks shutdown, and RR objects release
