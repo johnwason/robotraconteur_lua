@@ -61,6 +61,7 @@ api
 :maxdepth: 1
 :caption: Internals
 
+lending-nodes
 upstream-proposals/threadpool-shutdown-pending-handlers
 upstream-proposals/wire-initial-value-before-connect-reply
 ```

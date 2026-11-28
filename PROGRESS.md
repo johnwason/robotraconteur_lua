@@ -60,7 +60,7 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
    `https://johnwason.github.io/robotraconteur_lua/`. When the API changes, update
    `module/types/robotraconteur.lua` (verify fails until it matches) and the guide in `docs/`.
    A node borrowed from the host gets no dynamic stub factory, so a host that wants Lua to
-   connect from it installs `rl::DynamicStubFactory` itself (documented in `docs/embedding.md`).
+   connect from it installs `rl::DynamicStubFactory` itself (documented in `docs/lending-nodes.md`).
    Not a gap to close: no other RR wrapper supports lending a node at all (owner, 2026-11-28).
 6. M6 and M7 are human gates. Remaining gaps are listed under the M5 notes in "In progress".
 
