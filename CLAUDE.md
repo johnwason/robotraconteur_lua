@@ -143,11 +143,11 @@ it.
 
 | Dependency | Version | Source |
 |---|---|---|
-| Robot Raconteur | master commit `00863cf2dd9c6a2962575231a7a1a52d6b07c378` (version 1.3.1: PRs 502, 503 and 504 plus the version bump; see `PROGRESS.md`) | https://github.com/robotraconteur/robotraconteur |
+| Robot Raconteur | release `v1.3.1`, commit `92e15f6d5d00896f3fd5141bb5deb22422ddd14d` (see `PROGRESS.md`) | https://github.com/robotraconteur/robotraconteur |
 | Lua (primary) | latest 5.4.x, pin exactly in M0 | https://www.lua.org/ftp/ (verify a hash), built from source |
 | LuaJIT (secondary) | pin a commit in M0 | https://github.com/LuaJIT/LuaJIT |
 | lua-compat-5.3 | pin a commit in M0 | https://github.com/lunarmodules/lua-compat-5.3 |
-| Python `robotraconteur` | 1.2.9 (latest release; no release contains the pinned core commit yet), venv in `.deps/` | Used only as a test peer |
+| Python `robotraconteur` | 1.2.9 (1.3.1 not on PyPI yet; move to it when it is), venv in `.deps/` | Used only as a test peer |
 | SWIG | 4.2.x, from the container image | Generates fixed-method wrappers only (D1) |
 
 Container base image: `ubuntu:24.04`. System packages for the `Containerfile`: `cmake ninja-build g++

@@ -29,10 +29,10 @@ The work is tracked in [`PROGRESS.md`](PROGRESS.md). Known gaps and limits:
   callbacks, and error subnames and parameters. None of these is used by real services.
 - **Transports:** only TCP is tested.
 - **Building:** only through the project's container scripts on Linux x86_64. There are no
-  prebuilt packages. RR core is pinned to a master commit newer than its latest release
-  (it includes the shutdown and thread-safety fixes from robotraconteur PRs 502 and 503).
-- **Sanitizer CI passes** (memory and thread sanitizers) with RR core at the pinned master
-  commit, which fixes RR core's shutdown leaks. The thread sanitizer has one documented suppression for an RR core
+  prebuilt packages. RR core is pinned to release 1.3.1, which includes the shutdown and
+  thread-safety fixes from robotraconteur PRs 502 and 503.
+- **Sanitizer CI passes** (memory and thread sanitizers) with RR core 1.3.1, which fixes RR
+  core's shutdown leaks. The thread sanitizer has one documented suppression for an RR core
   lock-order report that cannot deadlock. The findings are recorded in `PROGRESS.md` and
   [`docs/upstream-proposals/`](docs/upstream-proposals/).
 

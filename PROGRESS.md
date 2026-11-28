@@ -5,10 +5,10 @@ machine, knows where things stand. Confirm what it says against `git log` and `s
 
 ## Status
 
-**Last verified state (2026-11-28):** RR core pinned to master `00863cf` (1.3.1: PRs 502, 503,
-504 and the version bump). Full scratch CI run 46175314956 at this pin is **fully green**:
-secret scan, `verify`, TSan and ASan. Local `verify.sh` (17 tests per runtime) last ran at
-`f86d0b5`, which differs only in version text.
+**Last verified state (2026-11-28):** RR core pinned to release tag `v1.3.1` (`92e15f6`: PRs
+502-506). It is master `00863cf` (full CI run 46175314956 green) plus #506, the test-service fix,
+whose test code is identical to fork commit `87a738a` (stress 40 of 40, local verify 17 of 17 per
+runtime, CI run 46175342644 green). CI at the tag: see the session log.
 
 | Task | Status | Notes |
 |---|---|---|
@@ -34,11 +34,10 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
 
 ## Next
 
-1. RR core is pinned to master `00863cf`, the 1.3.1 version bump (#505) on `f86d0b5` (PR 504,
-   the heartbeat fix, on top of PRs 502 and 503). PR 504 reviewed: correct. It matters for Lua
-   clients that only listen (a `robot_state` wire subscription was being dropped about once a
-   minute since 1.3.0). Re-pin to the `v1.3.1` tag once it exists. Watch TSan runs for the ts1
-   TCP race fixed in PR 503's final commit. A Python `robotraconteur` release containing these fixes would let the test peer match.
+1. RR core is pinned to the `v1.3.1` tag. PR 504 (heartbeats on listen-only connections) matters
+   for Lua clients that only listen. Watch TSan runs for the ts1 TCP race fixed in PR 503's final
+   commit. Move the Python test peer from 1.2.9 to 1.3.1 when it is on PyPI (1.3.0 is the latest
+   there on 2026-11-28).
 2. The wire initial-value proposal is still open (rechecked at the PR 503 pin).
 3. `host_sim.streaming` flake under CPU load, explained (2026-11-28): a deadlock in RR core's C++
    test service, not the binding or the library. `p1_packet_received` posts one task per pipe
@@ -50,7 +49,7 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
    `exp/test-service-p1`: 40 of 40 loaded stress runs pass (4.9-6.5 s), verify 17 of 17 per
    runtime, full CI run 46172298700 green with the sanitized test server. Follow-up `87a738a`
    (acks that beat the send handler, ack state under `p1_lock`): stress 40 of 40, verify 17 of 17,
-   CI run 46175342644 green. Re-pin when it is merged.
+   CI run 46175342644 green. Merged as #506 and included in `v1.3.1`: resolved.
 4. `examples` failed once in a full local `verify.sh` at the master pin (2026-11-28):
    `robot_client_trajectory.lua` got "Trajectory tolerance failure" from the simulated robot
    (Python `robotraconteur_abstract_robot`) at about 10 s, while the other tests ran in
@@ -416,6 +415,8 @@ None.
 
 Record the date, the evidence, and what changed.
 
+- 2026-11-28: Pin moved to tag `v1.3.1` (`92e15f6`): master `00863cf` plus #506 (test-service p1
+  fix; only `test/cpp/service/` changes, identical to the verified fork commit `87a738a`).
 - 2026-11-28: Pin moved to master `00863cf` (version bump to 1.3.1; only the version text,
   `package.xml` and a man page change from `f86d0b5`).
 - 2026-11-28: Pin moved to master `f86d0b5` (PR 504: heartbeats were skipped on connections that
