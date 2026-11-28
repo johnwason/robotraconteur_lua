@@ -143,7 +143,7 @@ it.
 
 | Dependency | Version | Source |
 |---|---|---|
-| Robot Raconteur | master commit `f86d0b5f4b252a15acd897ccc797d66f06c28b8a` (PRs 502, 503 and 504 merged, the planned release point; see `PROGRESS.md`) | https://github.com/robotraconteur/robotraconteur |
+| Robot Raconteur | master commit `00863cf2dd9c6a2962575231a7a1a52d6b07c378` (version 1.3.1: PRs 502, 503 and 504 plus the version bump; see `PROGRESS.md`) | https://github.com/robotraconteur/robotraconteur |
 | Lua (primary) | latest 5.4.x, pin exactly in M0 | https://www.lua.org/ftp/ (verify a hash), built from source |
 | LuaJIT (secondary) | pin a commit in M0 | https://github.com/LuaJIT/LuaJIT |
 | lua-compat-5.3 | pin a commit in M0 | https://github.com/lunarmodules/lua-compat-5.3 |

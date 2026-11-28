@@ -34,10 +34,10 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
 
 ## Next
 
-1. RR core is pinned to master `f86d0b5` (PR 504, the heartbeat fix, on top of PRs 502 and 503;
-   the planned release point after a version bump). PR 504 reviewed: correct. It matters for Lua
+1. RR core is pinned to master `00863cf`, the 1.3.1 version bump (#505) on `f86d0b5` (PR 504,
+   the heartbeat fix, on top of PRs 502 and 503). PR 504 reviewed: correct. It matters for Lua
    clients that only listen (a `robot_state` wire subscription was being dropped about once a
-   minute since 1.3.0). Re-pin to the release tag once it exists. Watch TSan runs for the ts1
+   minute since 1.3.0). Re-pin to the `v1.3.1` tag once it exists. Watch TSan runs for the ts1
    TCP race fixed in PR 503's final commit. A Python `robotraconteur` release containing these fixes would let the test peer match.
 2. The wire initial-value proposal is still open (rechecked at the PR 503 pin).
 3. `host_sim.streaming` flake under CPU load, explained (2026-11-28): a deadlock in RR core's C++
@@ -415,6 +415,8 @@ None.
 
 Record the date, the evidence, and what changed.
 
+- 2026-11-28: Pin moved to master `00863cf` (version bump to 1.3.1; only the version text,
+  `package.xml` and a man page change from `f86d0b5`).
 - 2026-11-28: Pin moved to master `f86d0b5` (PR 504: heartbeats were skipped on connections that
   only receive, so the peer closed them about every minute since 1.3.0). Reviewed the diff; local
   verify 17 of 17 per runtime (one earlier run hit the `host_sim.streaming` flake, see "Next" 3);
