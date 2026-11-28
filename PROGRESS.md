@@ -699,6 +699,12 @@ Out of scope for now. Do not act on these without a plan change.
 
 Newest first. Each entry: date, machine-independent summary, what was verified and how.
 
+- 2026-11-28: Documentation (Sphinx user guide, API reference from LuaLS stubs, GitHub Pages
+  workflow), commit `f38b32f`. Verified: `scripts/docs.sh` builds with `-W -n` and no warnings,
+  every guide cross-reference resolves into the API page; `check-stubs.py` matches 14 classes and
+  139 names, and fails when a stub method is removed or an extra one added; `verify.sh` green
+  (17 of 17 per runtime); full scratch CI run 46191043601 green (secret scan, verify, docs, ASan,
+  TSan). The Pages deploy itself runs only after the owner pushes and enables Pages.
 - 2026-11-20: M0 done; M2.1–M2.3 implemented, M2.4 largely implemented. Verified with `verify.sh`
   on both runtimes (12 tests each: module, arrays, marshalling round trips through the wire format,
   `host_sim` states/borrowed/connection, and TestService1 and TestService3 against RR's C++ test
