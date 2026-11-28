@@ -43,7 +43,11 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
 3. One `luajit.host_sim.streaming` run under heavy host load (another project's build) lost the
    in-process test server ("Transport Closed", then connect timeouts) and hung until ctest's
    300 s timeout; it passed 6 of 6 alone and in the next full `verify.sh`. Watch for it in CI.
-4. M6 and M7 are human gates. Remaining gaps are listed under the M5 notes in "In progress".
+4. API documentation: Sphinx with `sphinx_rtd_theme`, like the RR Python docs; the owner is
+   deciding between LuaLS-annotated stubs with `sphinx-lua-ls` (also gives IDE completion) and
+   hand-written rst with `sphinxcontrib-luadomain`. Either way a verify check keeps it in step
+   with `robotraconteur.i`. Not started.
+5. M6 and M7 are human gates. Remaining gaps are listed under the M5 notes in "In progress".
 
 ## In progress
 
