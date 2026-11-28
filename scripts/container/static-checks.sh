@@ -25,4 +25,9 @@ if git -c safe.directory=/work ls-files -z | xargs -0 grep -nIE '(/home/[a-z_][a
   status=1
 fi
 
+# The LuaLS stubs (the API reference) declare exactly the API the module exposes.
+if ! python3 scripts/container/check-stubs.py; then
+  status=1
+fi
+
 exit $status

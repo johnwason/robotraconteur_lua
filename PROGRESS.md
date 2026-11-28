@@ -55,10 +55,13 @@ Status values: `not started`, `in progress`, `done` (acceptance criteria verifie
    (Python `robotraconteur_abstract_robot`) at about 10 s, while the other tests ran in
    parallel. It passed 6 of 6 alone (both runtimes) and in the next full run. Timing under load;
    if it recurs, loosen the trajectory's timing or run the examples test serially.
-5. API documentation: Sphinx with `sphinx_rtd_theme`, like the RR Python docs; the owner is
-   deciding between LuaLS-annotated stubs with `sphinx-lua-ls` (also gives IDE completion) and
-   hand-written rst with `sphinxcontrib-luadomain`. Either way a verify check keeps it in step
-   with `robotraconteur.i`. Not started.
+5. Documentation: done 2026-11-28 (see "Decisions"). `scripts/docs.sh` builds `build/docs/`. After the
+   owner pushes, set the repository's Pages source to "GitHub Actions"; the site is then
+   `https://johnwason.github.io/robotraconteur_lua/`. When the API changes, update
+   `module/types/robotraconteur.lua` (verify fails until it matches) and the guide in `docs/`.
+   Gap found while writing it: a node borrowed from the host has no dynamic stub factory, so
+   connecting from it needs the host to install `rl::DynamicStubFactory` (documented in
+   `docs/embedding.md`; consider installing it in `attach_borrowed` if the host has none).
 6. M6 and M7 are human gates. Remaining gaps are listed under the M5 notes in "In progress".
 
 ## In progress
@@ -415,6 +418,19 @@ None.
 
 Record the date, the evidence, and what changed.
 
+- 2026-11-28: Documentation, at the project owner's direction (they settled the open choice in
+  "Next"). API reference from LuaLS-annotated stubs (`module/types/robotraconteur.lua`) rendered
+  by `sphinx-lua-ls`, not hand-written rst, because the same stubs give editor completion; a
+  user guide in MyST Markdown beside it; `sphinx_rtd_theme`. New dependencies, all
+  documentation-only and pinned: Sphinx 9.1.1 (the newest line for the container's Python 3.12),
+  `sphinx-rtd-theme`, `sphinx-lua-ls`, `myst-parser` with hashes in `docs/requirements.txt`, and
+  lua-language-server 3.19.2 with sha256 in `scripts/docs-pins.sh` (kept out of `pins.sh` so a
+  docs tool bump leaves the `.deps/` cache key alone). Published with GitHub Pages by
+  `.github/workflows/docs.yml`; its deploy job has `pages: write` and `id-token: write`, an
+  exception to the no-write-permissions rule the owner approved, scoped to that job. CLAUDE.md
+  updated (pins, CI, M0.6, layout). `scripts/container/check-stubs.py` runs in `verify.sh`'s static
+  checks and fails on any name in the `.i`, its natives, `rr.await`, the op or `rr.array`
+  methods that the stubs lack, or the reverse.
 - 2026-11-28: Pin moved to tag `v1.3.1` (`92e15f6`): master `00863cf` plus #506 (test-service p1
   fix; only `test/cpp/service/` changes, identical to the verified fork commit `87a738a`).
 - 2026-11-28: Pin moved to master `00863cf` (version bump to 1.3.1; only the version text,

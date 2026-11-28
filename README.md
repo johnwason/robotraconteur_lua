@@ -12,6 +12,9 @@ and game engines, where Lua runs on the host's own thread and the host calls int
 per frame. It is a C++ module on top of RR core, the same library the Python, MATLAB and C#
 bindings use.
 
+**Documentation:** <https://johnwason.github.io/robotraconteur_lua/>, a user guide and API
+reference built from [`docs/`](docs/) with `scripts/docs.sh`.
+
 ## Status
 
 Every milestone up to the host-specific ones is implemented, and passes its tests on both

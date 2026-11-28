@@ -1,8 +1,8 @@
 # The project's CI. It runs in johnwason/github-actions-scratch, not in this repository, at the
 # project owner's direction: scripts/remote-ci.sh pushes a snapshot of the tree (no history) to
 # an orphan branch there with this file installed as .github/workflows/rr-lua-ci.yml.
-#   rr-lua-ci/<sha>        secret scan, verify.sh, and the ASan and TSan sanitizer jobs
-#   rr-lua-ci-quick/<sha>  secret scan and verify.sh only
+#   rr-lua-ci/<sha>        secret scan, verify.sh, docs build, and the ASan and TSan sanitizer jobs
+#   rr-lua-ci-quick/<sha>  secret scan, verify.sh and docs build
 name: rr-lua-ci
 
 on:
@@ -40,6 +40,17 @@ jobs:
         run: scripts/bootstrap.sh
       - name: Verify
         run: scripts/verify.sh
+
+  # Builds the documentation site only; publishing happens in this repository's docs.yml.
+  docs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the documentation
+        run: scripts/docs.sh
 
   sanitizers:
     if: startsWith(github.ref_name, 'rr-lua-ci/')

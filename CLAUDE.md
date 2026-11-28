@@ -139,6 +139,12 @@ environment or a header for one command. Leave old CI branches in place unless t
 `.github/workflows/ci.yml` is kept for the human's pushes to this repository; sessions do not rely on
 it.
 
+`.github/workflows/docs.yml` builds the documentation (`scripts/docs.sh`) on pushes to `dev` and
+`main` and publishes `dev` to GitHub Pages. Its deploy job is the one exception to "no write
+permissions": it has `pages: write` and `id-token: write`, which Pages deployment requires; the
+build job and every other workflow keep `contents: read`. The scratch CI builds the docs without
+deploying.
+
 ## Pinned dependencies
 
 | Dependency | Version | Source |
@@ -149,6 +155,8 @@ it.
 | lua-compat-5.3 | pin a commit in M0 | https://github.com/lunarmodules/lua-compat-5.3 |
 | Python `robotraconteur` | 1.2.9 (1.3.1 not on PyPI yet; move to it when it is), venv in `.deps/` | Used only as a test peer |
 | SWIG | 4.2.x, from the container image | Generates fixed-method wrappers only (D1) |
+| Sphinx, `sphinx-rtd-theme`, `sphinx-lua-ls`, `myst-parser` | exact versions with hashes in `docs/requirements.txt` (from `docs/requirements.in`), venv in `.deps/docs-venv` | Documentation only (`scripts/docs.sh`) |
+| lua-language-server | release pinned with sha256 in `scripts/docs-pins.sh`, in `.deps/` | Read by `sphinx-lua-ls` to render the API reference from the stubs |
 
 Container base image: `ubuntu:24.04`. System packages for the `Containerfile`: `cmake ninja-build g++
 swig curl ca-certificates libboost-all-dev libssl-dev libdbus-1-dev libbluetooth-dev libusb-1.0-0-dev
@@ -447,15 +455,16 @@ specific and missing elsewhere. Every session must work without it, using `.deps
 
 ```
 CLAUDE.md  PROGRESS.md  CMakeLists.txt  Containerfile  .pre-commit-config.yaml  LICENSE
-.github/workflows/ci.yml
-scripts/bootstrap.sh  scripts/verify.sh  scripts/verify-sanitizers.sh
+.github/workflows/ci.yml  .github/workflows/docs.yml
+scripts/bootstrap.sh  scripts/verify.sh  scripts/docs.sh  scripts/verify-sanitizers.sh
 rr_lua_core/      host-neutral C++ binding (static library)
 rr_lua_core/swig/ project-specific .i files for fixed-signature handle classes
 module/           require-able module
 tests/lua/        Lua test scripts
 tests/host_sim/   fake embedded host (see M2)
 tesseract_lua/    optional, M7; must remain separable
-docs/             user docs, docs/upstream-proposals/
+docs/             Sphinx user guide and API reference (scripts/docs.sh), docs/upstream-proposals/
+module/types/     LuaLS stubs: the API reference source, checked against the .i by verify.sh
 ```
 
 ## Milestones
@@ -486,7 +495,8 @@ Prerequisites run top to bottom unless noted. Add detail to `PROGRESS.md` as nee
   - Triggers: `push` to `dev` and `main`, `workflow_dispatch`, and a weekly `schedule` for sanitizers.
     Never `pull_request_target` or issue and comment events. Schedules only run from the repository's
     default branch, so the workflow must exist there.
-  - GitHub-hosted `ubuntu-24.04` runners only. `permissions: contents: read`. No repository secrets.
+  - GitHub-hosted `ubuntu-24.04` runners only. `permissions: contents: read` (the one exception is
+    the docs deploy job; see "CI"). No repository secrets.
   - Pin every third-party action to a full commit SHA, and set `timeout-minutes` on every job.
   - Jobs: (1) secret scan of full history (`fetch-depth: 0`) with
     `ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f`;
