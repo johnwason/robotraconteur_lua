@@ -28,6 +28,7 @@ runtime, CI run 46175342644 green). CI at the tag: see the session log.
 | M5 Remaining parity | done | Generators, numeric memories, subscriptions, discovery, authentication; MATLAB coverage ported; TypeScript/Racket review done with gaps listed |
 | M6 CoppeliaSim slice | human gate | Install and licensing needed |
 | M7 Tesseract integration | human gate | Confirm demand first |
+| JSON encoding | in progress | Added 2026-12-13 at the owner's direction; see "Decisions and plan changes". Implemented, `verify.sh` green; remote CI not run yet |
 
 Status values: `not started`, `in progress`, `done` (acceptance criteria verified), `blocked`,
 `human gate`.
@@ -418,6 +419,14 @@ None.
 
 Record the date, the evidence, and what changed.
 
+- 2026-12-13: JSON encoding, at the project owner's direction (a feature beyond M5, added to the
+  plan). `Node:jsonEncode`, `jsonDecode`, `jsonEncodeDocument` and `jsonDecodeDocument` pack and
+  unpack with the marshaller, as for a property of the given type, and encode with RR core's
+  `JsonCodec` (`rr_lua_core/src/json.cpp`), the same approach as the other RR wrappers. Named types
+  resolve through the node's registered types, and through the types pulled by the client given as
+  the `client` option (added at the owner's direction). To get `JsonCodec`, the pin moved from tag `v1.3.1`
+  (`92e15f6`) to master `6777bf6` (release 1.3.2 plus PR 527, the JSON codec). CLAUDE.md updated
+  (pin, Lua API).
 - 2026-11-28: Documentation, at the project owner's direction (they settled the open choice in
   "Next"). API reference from LuaLS-annotated stubs (`module/types/robotraconteur.lua`) rendered
   by `sphinx-lua-ls`, not hand-written rst, because the same stubs give editor completion; a
@@ -699,6 +708,15 @@ Out of scope for now. Do not act on these without a plan change.
 
 Newest first. Each entry: date, machine-independent summary, what was verified and how.
 
+- 2026-12-13: JSON encoding (`Node:jsonEncode`, `jsonDecode`, `jsonEncodeDocument`,
+  `jsonDecodeDocument`, `rr_lua_core/src/json.cpp`), RR pin moved to `6777bf6`. Verified:
+  `bootstrap.sh` rebuilt RR core at the new pin; `verify.sh` green, 18 of 18 per runtime including
+  `module.json` (numbers, strings, multidimarrays, lists, maps, named types, documents with type
+  out, options, errors, and the `client` option: a Lua client of a second node in the same process
+  encodes and decodes types it pulled and its own node never registered), and `check-stubs.py`
+  matches 14 classes and 143 names. The `client` option is converted by `rl::client_from_lua`,
+  set by the module, which checks the value's metatable before SWIG reads it. Remote CI not run yet,
+  so the task stays in progress.
 - 2026-11-28: Documentation (Sphinx user guide, API reference from LuaLS stubs, GitHub Pages
   workflow), commit `f38b32f`. Verified: `scripts/docs.sh` builds with `-W -n` and no warnings,
   every guide cross-reference resolves into the API page; `check-stubs.py` matches 14 classes and

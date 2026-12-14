@@ -512,6 +512,8 @@ int ref_function(lua_State* L, const rl::Arg& fn, const char* what)
 }
 } // namespace
 
+Client* (*client_from_lua)(lua_State* L, int idx) = nullptr;
+
 Client::Client(lua_State* L, RR_SHARED_PTR<DynamicStub> stub, std::shared_ptr<NodeEntry> node, bool root)
     : stub_(std::move(stub)), node_(std::move(node)), root_(root)
 {

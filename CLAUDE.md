@@ -149,7 +149,7 @@ deploying.
 
 | Dependency | Version | Source |
 |---|---|---|
-| Robot Raconteur | release `v1.3.1`, commit `92e15f6d5d00896f3fd5141bb5deb22422ddd14d` (see `PROGRESS.md`) | https://github.com/robotraconteur/robotraconteur |
+| Robot Raconteur | master after release `v1.3.2`, commit `6777bf68772cd88470f3cd7d3b1e03e152e8a830` (PR 527, JSON codec; see `PROGRESS.md`) | https://github.com/robotraconteur/robotraconteur |
 | Lua (primary) | latest 5.4.x, pin exactly in M0 | https://www.lua.org/ftp/ (verify a hash), built from source |
 | LuaJIT (secondary) | pin a commit in M0 | https://github.com/LuaJIT/LuaJIT |
 | lua-compat-5.3 | pin a commit in M0 | https://github.com/lunarmodules/lua-compat-5.3 |
@@ -318,6 +318,12 @@ local cmd   = svc:wireReceiver("position_command")
 -- Pump, once per step or frame. Serves every node attached to this lua_State.
 rr.step(0.001)   -- time budget in seconds
 state:setOutValue(read_state())
+
+-- JSON (RR core's JsonCodec): any value, packed as the given type
+local j = node:jsonEncode(value, "experimental.robot.Pose")
+local v = node:jsonDecode(j, "experimental.robot.Pose")
+local doc = node:jsonEncodeDocument(value, "experimental.robot.Pose", { indent = 2 })
+local v2, type = node:jsonDecodeDocument(doc)
 ```
 
 ### Type mapping

@@ -74,3 +74,33 @@ c:setProperty("anything", rr.varvalue("string{list}", { "a", "b" }))
 
 Numbers in a received `varvalue` are always arrays: the wire does not distinguish a scalar from a
 1-element array.
+
+## JSON
+
+A node encodes any value as JSON, and decodes it back, with the Robot Raconteur JSON Encoding
+Standard. The value converts exactly as for a property of the type you give, so the rules above
+apply. Spell out the type with named types fully qualified, and register their service
+definitions with the node first:
+
+```lua
+local node = rr.defaultNode()
+node:registerServiceType(robdef_text)
+
+local j = node:jsonEncode(rr.array("double", { 1, 2, 3 }), "double[]")   -- "[1.0,2.0,3.0]"
+local a = node:jsonDecode(j, "double[]")                                  -- an rr.array
+
+-- A document states its own type
+local doc = node:jsonEncodeDocument(pose, "experimental.my_service.Pose", { indent = 2 })
+local value, type = node:jsonDecodeDocument(doc)
+
+-- Types pulled by a client need no registration: pass the client
+local c = node:connectService(url)
+local js = node:jsonEncode(state, "experimental.my_service.RobotState", { client = c })
+local s2 = node:jsonDecode(js, "experimental.my_service.RobotState", { client = c })
+```
+
+The root type must be concrete: encode a `varvalue` with the type of its data, not as `"varvalue"`.
+`varvalue` fields inside a structure are encoded with their own types. The `client` option, a
+client of the same node, adds the service definitions it pulled. Output options are
+`indent`, `useBase64`, `base64ArrayLengthThreshold` and `embedServiceDefinitions`
+({lua}`robotraconteur.JsonOptions`).

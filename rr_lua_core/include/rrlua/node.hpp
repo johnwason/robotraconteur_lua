@@ -51,6 +51,20 @@ class Node
     Service* registerService(lua_State* L, const std::string& name, const std::string& type, rl::Arg handlers,
                              rl::Arg options);
 
+    // JSON (rr_lua_core/src/json.cpp): encode a value packed as type, or decode one. Named types
+    // resolve through the service types registered with this node, and those pulled by
+    // options.client. options: {client = c, indent = n, useBase64 = b,
+    // base64ArrayLengthThreshold = n, embedServiceDefinitions = b}
+    std::string jsonEncode(lua_State* L, rl::Arg value, const std::string& type);
+    std::string jsonEncode(lua_State* L, rl::Arg value, const std::string& type, rl::Arg options);
+    rl::Ret jsonDecode(lua_State* L, const std::string& json, const std::string& type);
+    rl::Ret jsonDecode(lua_State* L, const std::string& json, const std::string& type, rl::Arg options);
+    std::string jsonEncodeDocument(lua_State* L, rl::Arg value, const std::string& type);
+    std::string jsonEncodeDocument(lua_State* L, rl::Arg value, const std::string& type, rl::Arg options);
+    // Pushes the value and the type stated by the document.
+    rl::Ret jsonDecodeDocument(lua_State* L, const std::string& json);
+    rl::Ret jsonDecodeDocument(lua_State* L, const std::string& json, rl::Arg options);
+
     std::shared_ptr<NodeEntry> entry() const { return entry_; }
 
     // The node, or an exception if it has been shut down through this binding.

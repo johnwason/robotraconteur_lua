@@ -57,6 +57,14 @@ class Node
     Service* registerService(lua_State* L, const std::string& name, const std::string& type, rl::Arg handlers);
     Service* registerService(lua_State* L, const std::string& name, const std::string& type, rl::Arg handlers,
                              rl::Arg options);
+    std::string jsonEncode(lua_State* L, rl::Arg value, const std::string& type);
+    std::string jsonEncode(lua_State* L, rl::Arg value, const std::string& type, rl::Arg options);
+    rl::Ret jsonDecode(lua_State* L, const std::string& json, const std::string& type);
+    rl::Ret jsonDecode(lua_State* L, const std::string& json, const std::string& type, rl::Arg options);
+    std::string jsonEncodeDocument(lua_State* L, rl::Arg value, const std::string& type);
+    std::string jsonEncodeDocument(lua_State* L, rl::Arg value, const std::string& type, rl::Arg options);
+    rl::Ret jsonDecodeDocument(lua_State* L, const std::string& json);
+    rl::Ret jsonDecodeDocument(lua_State* L, const std::string& json, rl::Arg options);
 };
 
 %nodefaultctor Service;
@@ -318,6 +326,29 @@ static rl::Client* rl_self_client(lua_State* L, const char* what)
     return c;
 }
 
+// rl::client_from_lua, set in %init: the Client of a Lua value, or nullptr. Never raises.
+// SWIG_ConvertPtr reads any full userdata as SWIG's, so first check that the value has the
+// metatable of Client: an rr.array, for example, must not be read as one. Raw access only.
+static rl::Client* rl_client_from_lua(lua_State* L, int idx)
+{
+    idx = lua_absindex(L, idx);
+    if (lua_type(L, idx) != LUA_TUSERDATA || !lua_checkstack(L, 2) || !lua_getmetatable(L, idx))
+        return nullptr;
+    swig_lua_class* cls = static_cast<swig_lua_class*>(SWIGTYPE_p_rl__Client->clientdata);
+    if (!cls)
+    {
+        lua_pop(L, 1);
+        return nullptr;
+    }
+    SWIG_Lua_get_class_metatable(L, cls->fqname);
+    bool is_client = lua_rawequal(L, -1, -2) != 0;
+    lua_pop(L, 2);
+    rl::Client* c = nullptr;
+    if (!is_client || !SWIG_IsOK(SWIG_ConvertPtr(L, idx, (void**)&c, SWIGTYPE_p_rl__Client, 0)))
+        return nullptr;
+    return c;
+}
+
 static int rl_client_call_function(lua_State* L)
 {
     rl::Client* c = rl_self_client(L, "callFunction");
@@ -399,6 +430,7 @@ void push_client(lua_State* L, Client* c) { SWIG_NewPointerObj(L, c, SWIGTYPE_p_
 %}
 
 %init %{
+  rl::client_from_lua = &rl_client_from_lua;
   {
     bool rl_ok = true;
     try {

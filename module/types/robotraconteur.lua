@@ -166,6 +166,17 @@ rr.StopIteration = nil
 --- @field name? string node name, for example ``"experimental.robot_client"``
 --- @field threads? integer thread pool size, 1 to 1000
 
+--- Options for :lua:meth:`Node.jsonEncode`, :lua:meth:`Node.jsonDecode`,
+--- :lua:meth:`Node.jsonEncodeDocument` and :lua:meth:`Node.jsonDecodeDocument`. The output options
+--- are ignored when decoding. Unknown keys are ignored.
+---
+--- @class robotraconteur.JsonOptions
+--- @field client? robotraconteur.Client a client of this node: named types are also found in the service definitions it pulled
+--- @field indent? integer -1 (default) for one line; 0 or more for one element per line, indented by that many spaces
+--- @field useBase64? boolean write numeric arrays as ``$b64value``
+--- @field base64ArrayLengthThreshold? integer write arrays with more elements than this as ``$b64value``; -1 (default) disables
+--- @field embedServiceDefinitions? boolean write ``$robotraconteur-robdef`` with the service definitions a document uses
+
 --- Options for :lua:meth:`Node.connectService`. Unknown keys are ignored.
 ---
 --- @class robotraconteur.ConnectOptions
@@ -307,6 +318,43 @@ function Node:startTcpServer(port) end
 --- @param options? robotraconteur.ServiceOptions authentication and attributes
 --- @return robotraconteur.Service service the root object
 function Node:registerService(name, type, handlers, options) end
+
+--- Encode a value as JSON, without the document root, for values whose type is known to the
+--- reader. The value is converted as for a property of that type (see :doc:`value-types`). Named
+--- types must be registered with this node (:lua:meth:`registerServiceType`), or pulled by
+--- ``options.client``.
+---
+--- @param value any the value
+--- @param type string the type, with named types fully qualified, for example ``"double[]"`` or ``"experimental.my_service.MyStruct{list}"``
+--- @param options? robotraconteur.JsonOptions client and output options
+--- @return string json the JSON value
+function Node:jsonEncode(value, type, options) end
+
+--- Decode a JSON value of a known type, without the document root.
+---
+--- @param json string the value in plain form or as an envelope
+--- @param type string the type, with named types fully qualified
+--- @param options? robotraconteur.JsonOptions the client whose pulled types to use
+--- @return any value the value, converted as for a property of that type
+function Node:jsonDecode(json, type, options) end
+
+--- Encode a value as a JSON document. The document root states the type, so
+--- :lua:meth:`jsonDecodeDocument` does not need it.
+---
+--- @param value any the value
+--- @param type string the type, with named types fully qualified
+--- @param options? robotraconteur.JsonOptions client and output options
+--- @return string json the JSON document
+function Node:jsonEncodeDocument(value, type, options) end
+
+--- Decode a JSON document. Named types must be registered with this node, or pulled by
+--- ``options.client``.
+---
+--- @param json string the JSON document
+--- @param options? robotraconteur.JsonOptions the client whose pulled types to use
+--- @return any value the value
+--- @return string type the type stated by the document
+function Node:jsonDecodeDocument(json, options) end
 
 -- ---------------------------------------------------------------------------------------------
 -- Client

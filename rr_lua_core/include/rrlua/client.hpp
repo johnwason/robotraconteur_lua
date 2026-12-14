@@ -127,6 +127,12 @@ class DynamicStubFactory : public virtual RobotRaconteur::DynamicServiceFactory
         const std::vector<std::string>& defs) RR_OVERRIDE;
 };
 
+class Client;
+
+// The Client of the Lua value at idx, or nullptr if it is not one. Never raises. Set by the module
+// (module/robotraconteur.i), which knows SWIG's type of Client; nullptr until it is loaded.
+extern Client* (*client_from_lua)(lua_State* L, int idx);
+
 // Lua handle to a connected object (a service root or an objref).
 class Client
 {
@@ -184,6 +190,9 @@ class Client
     // Callbacks: fn(...) runs during rr.step (or while a blocking call waits); its return
     // value, or its error, goes back to the service. nil clears the callback.
     void setCallback(lua_State* L, const std::string& name, rl::Arg fn);
+
+    // The stub, for marshalling with the types it pulled (JSON). Throws if the client is closed.
+    RR_SHARED_PTR<DynamicStub> connected_stub() { return stub(); }
 
   private:
     RR_SHARED_PTR<DynamicStub> stub();
