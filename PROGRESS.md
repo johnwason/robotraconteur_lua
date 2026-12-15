@@ -28,7 +28,7 @@ runtime, CI run 46175342644 green). CI at the tag: see the session log.
 | M5 Remaining parity | done | Generators, numeric memories, subscriptions, discovery, authentication; MATLAB coverage ported; TypeScript/Racket review done with gaps listed |
 | M6 CoppeliaSim slice | human gate | Install and licensing needed |
 | M7 Tesseract integration | human gate | Confirm demand first |
-| JSON encoding | in progress | Added 2026-12-13 at the owner's direction; see "Decisions and plan changes". Implemented, `verify.sh` green; remote CI not run yet |
+| JSON encoding | done | Added 2026-12-13 at the owner's direction; see "Decisions and plan changes". `verify.sh` green; full CI green, sanitizers included (run 49471822682) |
 
 Status values: `not started`, `in progress`, `done` (acceptance criteria verified), `blocked`,
 `human gate`.
@@ -708,6 +708,8 @@ Out of scope for now. Do not act on these without a plan change.
 
 Newest first. Each entry: date, machine-independent summary, what was verified and how.
 
+- 2026-12-15: JSON encoding done. Verified: full `scripts/remote-ci.sh` run of commit `c80ef7c`
+  (run 49471822682: secret scan, `verify.sh` on both runtimes, sanitizers) green.
 - 2026-12-13: JSON encoding (`Node:jsonEncode`, `jsonDecode`, `jsonEncodeDocument`,
   `jsonDecodeDocument`, `rr_lua_core/src/json.cpp`), RR pin moved to `6777bf6`. Verified:
   `bootstrap.sh` rebuilt RR core at the new pin; `verify.sh` green, 18 of 18 per runtime including
